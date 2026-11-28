@@ -17,7 +17,6 @@ class _ListaCumpleanosScreenState extends State<ListaCumpleanosScreen> {
   final VacacionesPermisosService _service = VacacionesPermisosService();
   final TextEditingController _searchController = TextEditingController();
   
-  List<TrabajadorModel> _trabajadores = [];
   List<TrabajadorModel> _trabajadoresFiltrados = [];
   bool _isLoading = true;
   String _error = '';
@@ -127,7 +126,6 @@ class _ListaCumpleanosScreenState extends State<ListaCumpleanosScreen> {
       final itemsFiltrados = _filtrarPorBusqueda(response.items, queryActual);
 
       setState(() {
-        _trabajadores = response.items;
         _trabajadoresFiltrados = itemsFiltrados;
         _currentPage = response.page;
         _totalPages = response.pages;
@@ -160,8 +158,8 @@ class _ListaCumpleanosScreenState extends State<ListaCumpleanosScreen> {
             decoration: BoxDecoration(
               gradient: LinearGradient(
                 colors: [
-                  const Color(0xFF4CCB9E).withOpacity(0.8),
-                  const Color(0xFF99EECC).withOpacity(0.8),
+                  const Color(0xFF4CCB9E).withValues(alpha: 0.8),
+                  const Color(0xFF99EECC).withValues(alpha: 0.8),
                 ],
               ),
             ),
@@ -184,7 +182,7 @@ class _ListaCumpleanosScreenState extends State<ListaCumpleanosScreen> {
                       Text(
                         'Hoy $today',
                         style: TextStyle(
-                          color: Colors.white.withOpacity(0.9),
+                          color: Colors.white.withValues(alpha: 0.9),
                           fontSize: 14,
                         ),
                       ),
@@ -376,7 +374,7 @@ class _ListaCumpleanosScreenState extends State<ListaCumpleanosScreen> {
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
         side: BorderSide(
-          color: const Color(0xFF4CCB9E).withOpacity(0.3),
+          color: const Color(0xFF4CCB9E).withValues(alpha: 0.3),
           width: 2,
         ),
       ),

@@ -16,7 +16,6 @@ class _ListaTrabajadoresScreenState extends State<ListaTrabajadoresScreen> {
   final VacacionesPermisosService _service = VacacionesPermisosService();
   final TextEditingController _searchController = TextEditingController();
   
-  List<TrabajadorModel> _trabajadores = [];
   List<TrabajadorModel> _trabajadoresFiltrados = [];
   bool _isLoading = true;
   String _error = '';
@@ -92,7 +91,6 @@ class _ListaTrabajadoresScreenState extends State<ListaTrabajadoresScreen> {
       );
       
       setState(() {
-        _trabajadores = response.items;
         _trabajadoresFiltrados = response.items;
         _currentPage = response.page;
         _totalPages = response.pages;
@@ -312,10 +310,10 @@ class _ListaTrabajadoresScreenState extends State<ListaTrabajadoresScreen> {
               Row(
                 children: [
                   CircleAvatar(
-                    backgroundColor: const Color(0xFF4CCB9E).withOpacity(0.2),
-                    child: Icon(
+                    backgroundColor: const Color(0xFF4CCB9E).withValues(alpha: 0.2),
+                    child: const Icon(
                       Icons.person,
-                      color: const Color(0xFF4CCB9E),
+                      color: Color(0xFF4CCB9E),
                     ),
                   ),
                   const SizedBox(width: 12),
