@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import 'package:intl/date_symbol_data_local.dart'; // <-- Importación para inicializar locale
 import 'package:firebase_core/firebase_core.dart';
 
+import 'core/theme/app_theme.dart';
 import 'core/theme/theme_provider.dart';
 import 'core/providers/user_provider.dart';
 import 'core/services/notification_service.dart'; 
@@ -47,13 +48,17 @@ void main() async { // <-- main ahora es ASÍNCRONA
   
   // Inicializa los datos de localización para el idioma español ('es')
   // Esto resuelve el error LocaleDataException
-  await initializeDateFormatting('es', null); 
+  await initializeDateFormatting('es', null);
+
+  // Preferencia de tema (clave ui_theme_mode; no toca credenciales/tokens)
+  final themeProvider = ThemeProvider();
+  await themeProvider.loadSavedTheme();
 
   runApp(
-    MultiProvider( 
+    MultiProvider(
       providers: [
-        ChangeNotifierProvider(create: (context) => ThemeProvider()),
-        ChangeNotifierProvider(create: (context) => UserProvider()), 
+        ChangeNotifierProvider.value(value: themeProvider),
+        ChangeNotifierProvider(create: (context) => UserProvider()),
       ],
       child: const FidesoftApp(),
     ),
@@ -67,43 +72,12 @@ class FidesoftApp extends StatelessWidget {
   Widget build(BuildContext context) {
     final themeProvider = Provider.of<ThemeProvider>(context);
 
-    // Definición de temas
-    const primaryColor = Color(0xFF0D47A1); 
-    const accentColor = Color(0xFF1E88E5); 
-
-    final lightTheme = ThemeData(
-      primaryColor: primaryColor,
-      hintColor: accentColor,
-      appBarTheme: const AppBarTheme(
-        backgroundColor: primaryColor,
-        foregroundColor: Colors.white,
-      ),
-      inputDecorationTheme: const InputDecorationTheme(
-        border: OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(10))),
-        focusedBorder: OutlineInputBorder(
-          borderSide: BorderSide(color: accentColor, width: 2),
-          borderRadius: BorderRadius.all(Radius.circular(10)),
-        ),
-      ),
-      useMaterial3: true,
-    );
-
-    final darkTheme = ThemeData.dark().copyWith(
-      primaryColor: primaryColor,
-      hintColor: accentColor,
-      appBarTheme: const AppBarTheme(
-        backgroundColor: primaryColor,
-        foregroundColor: Colors.white,
-      ),
-      useMaterial3: true,
-    );
-
     return MaterialApp(
       navigatorKey: navigatorKey, // Para navegación desde notificaciones
       title: 'FIDESOFT HR',
       debugShowCheckedModeBanner: false,
-      theme: lightTheme,
-      darkTheme: darkTheme,
+      theme: AppTheme.light,
+      darkTheme: AppTheme.dark,
       themeMode: themeProvider.themeMode,
       
       // Configuración de localización

@@ -1,11 +1,15 @@
 import 'package:flutter/material.dart';
 
+import 'app_colors.dart';
+
 /// Colores y utilidades de tema por módulo (Vacaciones / Permisos).
+///
+/// Delega en [AppColors] para evitar hardcodes dispersos.
 abstract final class ModuleTheme {
-  static const Color vacacionesPrimary = Color(0xFFFF8282);
-  static const Color permisosPrimary = Color(0xFF6A7EFF);
-  static const Color marcacionesPrimary = Color(0xFF2E7D32);
-  static const Color marcacionesSecondary = Color(0xFF66BB6A);
+  static const Color vacacionesPrimary = AppColors.moduleVacaciones;
+  static const Color permisosPrimary = AppColors.modulePermisos;
+  static const Color marcacionesPrimary = AppColors.moduleMarcaciones;
+  static const Color marcacionesSecondary = AppColors.moduleMarcacionesSecondary;
 
   static Color primaryForTipo(String tipo) =>
       tipo == 'P' ? permisosPrimary : vacacionesPrimary;
