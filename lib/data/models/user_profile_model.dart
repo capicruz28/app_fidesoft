@@ -1,6 +1,8 @@
 // lib/data/models/user_profile_model.dart
 import 'dart:convert';
 
+import '../../core/utils/permiso_remoto_parser.dart';
+
 UserProfileModel userProfileModelFromJson(String str) => UserProfileModel.fromJson(json.decode(str));
 String userProfileModelToJson(UserProfileModel data) => json.encode(data.toJson());
 
@@ -18,6 +20,7 @@ class UserProfileModel {
   final String? area;
   final String? cargo;
   final List<String>? roles;
+  final bool permisoRemoto;
 
   UserProfileModel({
     required this.usuarioId,
@@ -33,6 +36,7 @@ class UserProfileModel {
     this.area,
     this.cargo,
     this.roles,
+    this.permisoRemoto = false,
   });
 
   factory UserProfileModel.fromJson(Map<String, dynamic> json) => UserProfileModel(
@@ -49,6 +53,7 @@ class UserProfileModel {
         area: json["area"],
         cargo: json["cargo"],
         roles: json["roles"] != null ? List<String>.from(json["roles"]) : null,
+        permisoRemoto: parsePermisoRemotoFromJson(json),
       );
 
   Map<String, dynamic> toJson() => {
@@ -65,6 +70,7 @@ class UserProfileModel {
         "area": area,
         "cargo": cargo,
         "roles": roles,
+        "permiso_remoto": permisoRemoto,
       };
 
   String get nombreCompleto => '$nombre $apellido'.trim();

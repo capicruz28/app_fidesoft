@@ -1,7 +1,5 @@
 // lib/features/documentos/presentation/documentos_screen.dart
 import 'package:flutter/material.dart';
-import 'package:font_awesome_flutter/font_awesome_flutter.dart';
-
 class DocumentosScreen extends StatelessWidget {
   const DocumentosScreen({super.key});
 
@@ -48,7 +46,7 @@ class DocumentosScreen extends StatelessWidget {
             context,
             title: 'Boletas de Pago',
             subtitle: 'Visualiza y descarga tus boletas de los últimos periodos.',
-            icon: FontAwesomeIcons.fileInvoiceDollar,
+            icon: Icons.receipt_long,
             route: '/documentos/boletas', // RUTA DE NIVEL 2
             color: primaryColor,
             accentColor: accentColor,

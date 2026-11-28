@@ -1,6 +1,8 @@
 // lib/data/models/auth_token_model.dart
 import 'dart:convert';
 
+import '../../core/utils/permiso_remoto_parser.dart';
+
 AuthTokenModel authTokenModelFromJson(String str) => AuthTokenModel.fromJson(json.decode(str));
 
 class AuthTokenModel {
@@ -33,6 +35,7 @@ class UserData {
   final bool? esActivo;
   final String? codigoTrabajadorExterno;
   final List<String>? roles;
+  final bool? permisoRemoto;
 
   UserData({
     this.usuarioId,
@@ -43,6 +46,7 @@ class UserData {
     this.esActivo,
     this.codigoTrabajadorExterno,
     this.roles,
+    this.permisoRemoto,
   });
 
   factory UserData.fromJson(Map<String, dynamic> json) => UserData(
@@ -54,5 +58,6 @@ class UserData {
         esActivo: json["es_activo"] ?? json["esActivo"],
         codigoTrabajadorExterno: json["codigo_trabajador_externo"] ?? json["codigoTrabajadorExterno"],
         roles: json["roles"] != null ? List<String>.from(json["roles"]) : null,
+        permisoRemoto: parsePermisoRemotoFromJson(json),
       );
 }

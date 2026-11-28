@@ -6,52 +6,71 @@ import '../../data/services/auth_service.dart';
 
 class UserProvider extends ChangeNotifier {
   UserModel? _currentUser;
-  String _currentRUC = ''; // Almacenará el RUC de la empresa
-  String _userEmail = ''; // Correo del usuario
+  String _currentRUC = '';
+  String _userEmail = '';
   List<String> _roles = [];
+  bool _permisoRemoto = false;
 
   UserModel? get currentUser => _currentUser;
   String get currentRUC => _currentRUC;
   String get userEmail => _userEmail;
   List<String> get roles => _roles;
-  
-  // Getter para el nombre del usuario (usado en el Drawer)
-  String get userName => _currentUser?.strDato2 ?? 'Usuario General'; 
-  
-  // Getter para el correo del usuario (usado en el Drawer)
-  String get email => _userEmail.isNotEmpty ? _userEmail : 'usuario@fidesoft.com';
-  
-  // Verificar si el usuario es aprobador
+  bool get permisoRemoto => _permisoRemoto;
+
+  String get userName => _currentUser?.strDato2 ?? 'Usuario General';
+
+  String get email =>
+      _userEmail.isNotEmpty ? _userEmail : 'usuario@fidesoft.com';
+
   Future<bool> esAprobador() async {
-    return await AuthService.esAprobador();
-  }
-  
-  // Verificar si el usuario tiene un rol específico
-  Future<bool> tieneRol(String rol) async {
-    return await AuthService.tieneRol(rol);
+    return AuthService.esAprobador();
   }
 
-  // Método para establecer el usuario y el RUC al iniciar sesión
-  void setUser(UserModel user, String ruc, {String? email}) async {
+  Future<bool> tieneRol(String rol) async {
+    return AuthService.tieneRol(rol);
+  }
+
+  Future<void> setUser(
+    UserModel user,
+    String ruc, {
+    String? email,
+    bool? permisoRemoto,
+  }) async {
     _currentUser = user;
     _currentRUC = ruc;
     if (email != null) {
       _userEmail = email;
     }
-    
-    // Cargar roles desde SharedPreferences
+
     final prefs = await SharedPreferences.getInstance();
     _roles = prefs.getStringList('user_roles') ?? [];
-    
-    // Si no hay email guardado, intentar obtenerlo de SharedPreferences
+    _permisoRemoto = permisoRemoto ?? prefs.getBool('permiso_remoto') ?? false;
+
     if (_userEmail.isEmpty) {
       _userEmail = prefs.getString('user_email') ?? '';
     }
-    
+
     notifyListeners();
   }
 
-  // Método para actualizar el correo del usuario
+  Future<void> refreshFromPrefs() async {
+    final prefs = await SharedPreferences.getInstance();
+    final permiso = prefs.getBool('permiso_remoto') ?? false;
+
+    if (_permisoRemoto != permiso ||
+        _roles != (prefs.getStringList('user_roles') ?? [])) {
+      _roles = prefs.getStringList('user_roles') ?? [];
+      _permisoRemoto = permiso;
+
+      final email = prefs.getString('user_email');
+      if (email != null && email.isNotEmpty) {
+        _userEmail = email;
+      }
+
+      notifyListeners();
+    }
+  }
+
   Future<void> setUserEmail(String email) async {
     _userEmail = email;
     final prefs = await SharedPreferences.getInstance();
@@ -64,6 +83,7 @@ class UserProvider extends ChangeNotifier {
     _currentRUC = '';
     _userEmail = '';
     _roles = [];
+    _permisoRemoto = false;
     notifyListeners();
   }
 }

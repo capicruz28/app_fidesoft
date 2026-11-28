@@ -53,6 +53,10 @@
 	<array>
 		<string>remote-notification</string>
 	</array>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>FIDESOFT necesita tu ubicación para registrar marcaciones remotas de asistencia.</string>
+	<key>NSFaceIDUsageDescription</key>
+	<string>FIDESOFT usa Face ID o Touch ID para confirmar que eres tú quien registra la marcación.</string>
 	<key>UILaunchStoryboardName</key>
 	<string>LaunchScreen</string>
 	<key>UIMainStoryboardFile</key>

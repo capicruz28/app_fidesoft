@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:font_awesome_flutter/font_awesome_flutter.dart';
-
 import '../../../core/theme/theme_provider.dart';
 import '../../../core/providers/user_provider.dart'; // <-- Importado
+import '../../../core/storage/device_token_storage.dart';
+import '../../../core/utils/device_info_helper.dart';
 import '../../../data/services/auth_service.dart';
+import '../../../data/services/marcaciones_service.dart';
 import '../../../data/services/vacaciones_permisos_service.dart';
 
 class DashboardScreen extends StatefulWidget {
@@ -22,6 +23,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
   void initState() {
     super.initState();
     _cargarPendientes();
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      await context.read<UserProvider>().refreshFromPrefs();
+    });
   }
 
   Future<void> _cargarPendientes() async {
@@ -46,13 +51,133 @@ class _DashboardScreenState extends State<DashboardScreen> {
     }
   }
 
+  void _showBlockingLoader(BuildContext context, String message) {
+    showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => AlertDialog(
+        content: Row(
+          children: [
+            const SizedBox(
+              height: 22,
+              width: 22,
+              child: CircularProgressIndicator(strokeWidth: 3),
+            ),
+            const SizedBox(width: 16),
+            Expanded(child: Text(message)),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _navegarAMarcaciones(
+    BuildContext context, {
+    required String title,
+    required Color primaryColor,
+  }) async {
+    final marcacionesService = MarcacionesService();
+    final navigationArgs = {
+      'title': title,
+      'primaryColor': primaryColor,
+      'iconColor': Colors.white,
+    };
+
+    _showBlockingLoader(context, 'Verificando dispositivo...');
+
+    try {
+      final token = await DeviceTokenStorage.getOrCreate();
+      final registrado = await marcacionesService.verificarDispositivo(token);
+
+      if (!context.mounted) return;
+      Navigator.of(context, rootNavigator: true).pop();
+
+      if (registrado) {
+        await Navigator.pushNamed(
+          context,
+          '/marcaciones',
+          arguments: navigationArgs,
+        );
+        return;
+      }
+
+      final continuar = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+          ),
+          title: const Row(
+            children: [
+              Icon(Icons.phonelink_setup, color: Color(0xFF2E7D32)),
+              SizedBox(width: 12),
+              Expanded(child: Text('Registrar dispositivo')),
+            ],
+          ),
+          content: const Text(
+            'Se registrará este dispositivo para tus marcaciones remotas. ¿Deseas continuar?',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Cancelar'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              style: FilledButton.styleFrom(
+                backgroundColor: const Color(0xFF2E7D32),
+              ),
+              child: const Text('Continuar'),
+            ),
+          ],
+        ),
+      );
+
+      if (continuar != true || !context.mounted) return;
+
+      _showBlockingLoader(context, 'Registrando dispositivo...');
+
+      try {
+        final modelo = await DeviceInfoHelper.obtenerModeloDispositivo();
+        await marcacionesService.registrarDispositivo(token, modelo);
+
+        if (!context.mounted) return;
+        Navigator.of(context, rootNavigator: true).pop();
+
+        await Navigator.pushNamed(
+          context,
+          '/marcaciones',
+          arguments: navigationArgs,
+        );
+      } catch (e) {
+        if (!context.mounted) return;
+        Navigator.of(context, rootNavigator: true).pop();
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Error: $e'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    } catch (e) {
+      if (!context.mounted) return;
+      Navigator.of(context, rootNavigator: true).pop();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Error: $e'),
+          backgroundColor: Colors.red,
+        ),
+      );
+    }
+  }
+
   // Lista de módulos reorganizados
   final List<Map<String, dynamic>> modules = const [
     // 1. Mis Documentos
     {
       'title': 'Mis Documentos',
       'subtitle': 'Última Boleta: 01/Oct',
-      'icon': FontAwesomeIcons.fileContract,
+      'icon': Icons.description,
       'metric': 'Últ.',
       'unit': 'Boleta 01/Oct',
       'route': '/documentos',
@@ -92,7 +217,18 @@ class _DashboardScreenState extends State<DashboardScreen> {
       'color1': Color(0xFF6A7EFF),
       'color2': Color(0xFF99AAFF),
     },
-    // 5. Directorio (antes Trabajadores)
+    // 5. Marcaciones Remotas
+    {
+      'title': 'Marcaciones',
+      'subtitle': 'Asistencia remota',
+      'icon': Icons.fingerprint,
+      'metric': '',
+      'unit': '',
+      'route': '/marcaciones',
+      'color1': Color(0xFF2E7D32),
+      'color2': Color(0xFF66BB6A),
+    },
+    // 6. Directorio (antes Trabajadores)
     {
       'title': 'Directorio',
       'subtitle': 'Gestión de trabajadores',
@@ -239,8 +375,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   // --- Grid de Módulos OPTIMIZADO ---
   Widget _buildModuleGrid(BuildContext context) {
-    // Todos los módulos están disponibles para todos los usuarios
-    final modulesFiltrados = modules;
+    final permisoRemoto = context.watch<UserProvider>().permisoRemoto;
+    final modulesFiltrados = modules.where((m) {
+      if (m['route'] == '/marcaciones') {
+        return permisoRemoto;
+      }
+      return true;
+    }).toList();
 
     return GridView.builder(
       padding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 12.0),
@@ -302,6 +443,15 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
     return InkWell(
       onTap: () async {
+        if (route == '/marcaciones') {
+          await _navegarAMarcaciones(
+            context,
+            title: title,
+            primaryColor: cardColor1,
+          );
+          return;
+        }
+
         // Si es Vacaciones o Permisos, recargar pendientes al volver
         if (title == 'Vacaciones' || title == 'Permisos') {
           await Navigator.pushNamed(

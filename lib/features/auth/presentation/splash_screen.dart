@@ -56,7 +56,12 @@ class _SplashScreenState extends State<SplashScreen> {
         final userEmail = prefs.getString('user_email');
         
         // Establecer usuario en el provider
-        userProvider.setUser(userModel, ruc, email: userEmail);
+        await userProvider.setUser(
+          userModel,
+          ruc,
+          email: userEmail,
+          permisoRemoto: prefs.getBool('permiso_remoto'),
+        );
 
         // Registrar token FCM
         final codigoTrabajador = userModel.strDato1;

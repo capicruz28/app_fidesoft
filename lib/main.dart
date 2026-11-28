@@ -31,6 +31,8 @@ import 'features/trabajadores/presentation/trabajadores_screen.dart';
 import 'features/trabajadores/presentation/lista_trabajadores_screen.dart';
 import 'features/trabajadores/presentation/lista_cumpleanos_screen.dart';
 import 'features/trabajadores/presentation/mis_datos_screen.dart';
+import 'features/marcaciones/presentation/marcaciones_screen.dart';
+import 'features/marcaciones/presentation/historial_marcaciones_screen.dart';
 import 'core/navigation/app_navigator.dart';
 
 void main() async { // <-- main ahora es ASÍNCRONA
@@ -129,6 +131,9 @@ class FidesoftApp extends StatelessWidget {
         // RUTAS DE MÓDULOS PRINCIPALES (NIVEL 1)
         '/vacaciones': (context) => const VacacionesScreen(),
         '/permisos': (context) => const PermisosScreen(), 
+        '/marcaciones': (context) => const MarcacionesScreen(),
+        '/marcaciones/historial': (context) =>
+            const HistorialMarcacionesScreen(),
         '/documentos': (context) => const DocumentosScreen(), 
         '/documentos-empresa': (context) => const DocumentosEmpresaScreen(),
         '/mis-datos': (context) => const MisDatosScreen(),

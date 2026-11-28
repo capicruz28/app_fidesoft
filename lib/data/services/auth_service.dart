@@ -8,6 +8,7 @@ import '../models/user_profile_model.dart';
 import '../../core/auth/token_storage.dart';
 import '../../core/network/api_client.dart';
 import '../../core/config/app_config.dart';
+import '../../core/utils/permiso_remoto_parser.dart';
 
 class AuthService {
   /// Login - Usa el nuevo endpoint OAuth2
@@ -50,10 +51,15 @@ class AuthService {
             tokenModel.userData!.correo!.isNotEmpty) {
           await prefs.setString('user_email', tokenModel.userData!.correo!);
         }
+        await prefs.setBool(
+          'permiso_remoto',
+          tokenModel.userData?.permisoRemoto ?? false,
+        );
 
         // Convertir la respuesta del nuevo endpoint al formato UserModel
         // Si hay datos del usuario en la respuesta, usarlos
         if (tokenModel.userData != null) {
+          await _persistPermisoRemotoDesdeMe();
           return UserModel(
             strMensaje: '', // Sin mensaje = éxito
             strDato1:
@@ -94,17 +100,19 @@ class AuthService {
       );
 
       if (response.statusCode == 200) {
-        final userData = UserData.fromJson(json.decode(response.body));
+        final decoded = json.decode(response.body) as Map<String, dynamic>;
+        final userData = UserData.fromJson(decoded);
 
-        // Guardar los roles del usuario si están disponibles
         final prefs = await SharedPreferences.getInstance();
+        final permisoRemoto = parsePermisoRemotoFromJson(decoded);
+
         if (userData.roles != null) {
           await prefs.setStringList('user_roles', userData.roles!);
         }
-        // Guardar correo del usuario
         if (userData.correo != null && userData.correo!.isNotEmpty) {
           await prefs.setString('user_email', userData.correo!);
         }
+        await prefs.setBool('permiso_remoto', permisoRemoto);
 
         return UserModel(
           strMensaje: '',
@@ -120,6 +128,22 @@ class AuthService {
       }
     } catch (e) {
       throw Exception('Error al obtener datos del usuario: $e');
+    }
+  }
+
+  Future<void> _persistPermisoRemotoDesdeMe() async {
+    final response = await ApiClient.get(
+      '/auth/me/',
+      headers: const {'Content-Type': 'application/json'},
+    );
+
+    if (response.statusCode == 200) {
+      final decoded = json.decode(response.body) as Map<String, dynamic>;
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(
+        'permiso_remoto',
+        parsePermisoRemotoFromJson(decoded),
+      );
     }
   }
 
@@ -183,13 +207,19 @@ class AuthService {
       );
 
       if (response.statusCode == 200) {
-        final userData = UserData.fromJson(json.decode(response.body));
+        final decoded = json.decode(response.body) as Map<String, dynamic>;
+        final userData = UserData.fromJson(decoded);
 
-        // Guardar correo del usuario si está disponible
         final prefs = await SharedPreferences.getInstance();
+        final permisoRemoto = parsePermisoRemotoFromJson(decoded);
+
+        if (userData.roles != null) {
+          await prefs.setStringList('user_roles', userData.roles!);
+        }
         if (userData.correo != null && userData.correo!.isNotEmpty) {
           await prefs.setString('user_email', userData.correo!);
         }
+        await prefs.setBool('permiso_remoto', permisoRemoto);
 
         return UserModel(
           strMensaje: '',
