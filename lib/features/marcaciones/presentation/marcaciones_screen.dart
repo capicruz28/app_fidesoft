@@ -52,14 +52,20 @@ const _tiposMarcacion = [
 ];
 
 class MarcacionesScreen extends StatefulWidget {
-  const MarcacionesScreen({super.key});
+  const MarcacionesScreen({
+    super.key,
+    MarcacionesService? marcacionesService,
+  }) : _marcacionesService = marcacionesService;
+
+  final MarcacionesService? _marcacionesService;
 
   @override
   State<MarcacionesScreen> createState() => _MarcacionesScreenState();
 }
 
 class _MarcacionesScreenState extends State<MarcacionesScreen> {
-  final MarcacionesService _service = MarcacionesService();
+  late final MarcacionesService _service =
+      widget._marcacionesService ?? MarcacionesService();
   final Map<String, String> _horasMarcadas = {};
   bool _isLoadingEstado = true;
   bool _isVerificandoDispositivo = true;
@@ -242,7 +248,6 @@ class _MarcacionesScreenState extends State<MarcacionesScreen> {
         ModalRoute.of(context)?.settings.arguments as Map<String, dynamic>?;
     final primaryColor = args?['primaryColor'] as Color? ??
         ModuleTheme.marcacionesPrimary;
-    final secondaryColor = ModuleTheme.marcacionesSecondary;
     final moduleTitle = args?['title'] as String? ?? 'Marcaciones';
 
     final userProvider = Provider.of<UserProvider>(context);
@@ -338,7 +343,6 @@ class _MarcacionesScreenState extends State<MarcacionesScreen> {
                               siguiente: siguiente,
                               diaCompleto: diaCompleto,
                               primaryColor: primaryColor,
-                              secondaryColor: secondaryColor,
                               isDark: isDark,
                             ),
                           ],
@@ -441,25 +445,21 @@ class _MarcacionesScreenState extends State<MarcacionesScreen> {
           ],
         ),
         const SizedBox(height: AppSpacing.md),
-        Container(
-          width: double.infinity,
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              colors: [
-                primaryColor.withValues(alpha: 0.95),
-                ModuleTheme.marcacionesSecondary.withValues(alpha: 0.9),
-              ],
-            ),
-            borderRadius: AppRadius.lgAll,
+        AppCard(
+          color: primaryColor.withValues(alpha: isDark ? 0.18 : 0.10),
+          borderColor: primaryColor.withValues(alpha: isDark ? 0.40 : 0.28),
+          elevation: 0,
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.md,
+            vertical: AppSpacing.sm + 2,
           ),
           child: Text(
             _capitalize(fechaLarga),
-            style: const TextStyle(
+            style: TextStyle(
               fontFamily: AppTypography.fontDisplay,
-              color: Colors.white,
+              color: isDark ? AppColors.textPrimaryDark : primaryColor,
               fontSize: 15,
-              fontWeight: FontWeight.w600,
+              fontWeight: FontWeight.w700,
             ),
           ),
         ),
@@ -571,7 +571,7 @@ class _MarcacionesScreenState extends State<MarcacionesScreen> {
                             color: completada
                                 ? (isDark
                                     ? AppColors.textPrimaryDark
-                                    : const Color(0xFF1B5E20))
+                                    : AppColors.success)
                                 : (isDark
                                     ? AppColors.textDisabledDark
                                     : AppColors.textDisabledLight),
@@ -633,10 +633,10 @@ class _MarcacionesScreenState extends State<MarcacionesScreen> {
     required _TipoMarcacion? siguiente,
     required bool diaCompleto,
     required Color primaryColor,
-    required Color secondaryColor,
     required bool isDark,
   }) {
     final label = diaCompleto ? 'Jornada completada' : siguiente!.accion;
+    final ctaEnabled = !diaCompleto && !_isMarcando;
 
     return Container(
       width: double.infinity,
@@ -674,20 +674,15 @@ class _MarcacionesScreenState extends State<MarcacionesScreen> {
           const SizedBox(height: 10),
           DecoratedBox(
             decoration: BoxDecoration(
-              gradient: diaCompleto
-                  ? null
-                  : LinearGradient(
-                      colors: [primaryColor, secondaryColor],
-                    ),
-              color: diaCompleto ? AppColors.neutral : null,
+              color: diaCompleto ? AppColors.neutral : primaryColor,
               borderRadius: AppRadius.lgAll,
             ),
             child: Material(
               color: Colors.transparent,
               child: InkWell(
-                onTap: diaCompleto || _isMarcando
-                    ? null
-                    : () => _ejecutarMarcacion(siguiente!),
+                onTap: ctaEnabled
+                    ? () => _ejecutarMarcacion(siguiente!)
+                    : null,
                 borderRadius: AppRadius.lgAll,
                 child: Padding(
                   padding: const EdgeInsets.symmetric(vertical: 18),
