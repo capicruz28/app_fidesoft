@@ -40,9 +40,22 @@ abstract final class AppColors {
 
   // —— Acentos de módulo (compatibilidad con hubs existentes) ——
   static const Color moduleVacaciones = Color(0xFFFF8282);
+  static const Color moduleVacacionesSecondary = Color(0xFFFFAA99);
   static const Color modulePermisos = Color(0xFF6A7EFF);
+  static const Color modulePermisosSecondary = Color(0xFF99AAFF);
   static const Color moduleMarcaciones = Color(0xFF2E7D32);
   static const Color moduleMarcacionesSecondary = Color(0xFF66BB6A);
+  static const Color moduleDocumentos = Color(0xFF8B80C1);
+  static const Color moduleDocumentosSecondary = Color(0xFFA69EDB);
+  static const Color moduleDocumentosEmpresa = Color(0xFF9B59B6);
+  static const Color moduleDocumentosEmpresaSecondary = Color(0xFFBB8FCE);
+  static const Color moduleDirectorio = Color(0xFF4CCB9E);
+  static const Color moduleDirectorioSecondary = Color(0xFF99EECC);
+  static const Color moduleMisDatos = Color(0xFF5A8D8B);
+  static const Color moduleMisDatosSecondary = Color(0xFF7CA7A5);
+
+  /// Acento histórico del drawer/legacy home del dashboard (apariencia preservada).
+  static const Color dashboardDrawerPrimary = Color(0xFF0D47A1);
 
   /// Color de etiqueta según código de estado de solicitud (P/A/R/N).
   static Color statusForeground(String estado) {

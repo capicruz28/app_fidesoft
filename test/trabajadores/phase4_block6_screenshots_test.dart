@@ -14,6 +14,7 @@ import 'package:app_fidesoft/core/theme/app_radius.dart';
 import 'package:app_fidesoft/core/theme/app_spacing.dart';
 import 'package:app_fidesoft/core/theme/app_theme.dart';
 import 'package:app_fidesoft/core/theme/app_typography.dart';
+import 'package:app_fidesoft/core/theme/module_theme.dart';
 import 'package:app_fidesoft/core/widgets/app_card.dart';
 import 'package:app_fidesoft/core/widgets/app_empty_state.dart';
 import 'package:app_fidesoft/core/widgets/app_text_field.dart';
@@ -25,7 +26,8 @@ import 'package:app_fidesoft/features/trabajadores/presentation/lista_trabajador
 import 'package:app_fidesoft/features/trabajadores/presentation/mis_datos_screen.dart';
 import 'package:app_fidesoft/features/trabajadores/presentation/trabajadores_screen.dart';
 
-const Color _moduleColor = Color(0xFF4CCB9E);
+const Color _moduleColor = ModuleTheme.directorioPrimary;
+const Color _moduleSecondary = ModuleTheme.directorioSecondary;
 
 TrabajadorModel _sampleTrabajador() => TrabajadorModel(
       codigoTrabajador: 'PR014793',
@@ -110,7 +112,7 @@ Widget _wrap({
                 arguments: arguments ??
                     <String, dynamic>{
                       'title': 'Directorio',
-                      'primaryColor': _moduleColor,
+                      'primaryColor': ModuleTheme.directorioPrimary,
                     },
               ),
               builder: (_) => child,
@@ -286,7 +288,7 @@ Widget _cumpleanosPreview(bool isDark) {
             gradient: LinearGradient(
               colors: [
                 _moduleColor.withValues(alpha: 0.95),
-                const Color(0xFF99EECC).withValues(alpha: 0.9),
+                _moduleSecondary.withValues(alpha: 0.9),
               ],
             ),
           ),
@@ -336,7 +338,7 @@ Widget _cumpleanosPreview(bool isDark) {
                       decoration: const BoxDecoration(
                         shape: BoxShape.circle,
                         gradient: LinearGradient(
-                          colors: [_moduleColor, Color(0xFF99EECC)],
+                          colors: [_moduleColor, _moduleSecondary],
                         ),
                       ),
                       child: const Icon(
@@ -414,7 +416,7 @@ Widget _misDatosPreview(bool isDark) {
           fontWeight: FontWeight.w600,
         ),
       ),
-      backgroundColor: const Color(0xFF5A8D8B),
+      backgroundColor: ModuleTheme.misDatosPrimary,
       foregroundColor: Colors.white,
       elevation: 0,
     ),
@@ -429,14 +431,14 @@ Widget _misDatosPreview(bool isDark) {
                   width: 88,
                   height: 88,
                   decoration: BoxDecoration(
-                    color: const Color(0xFF5A8D8B)
+                    color: ModuleTheme.misDatosPrimary
                         .withValues(alpha: isDark ? 0.22 : 0.15),
                     borderRadius: AppRadius.xlAll,
                   ),
                   child: const Icon(
                     Icons.person,
                     size: 48,
-                    color: Color(0xFF5A8D8B),
+                    color: ModuleTheme.misDatosPrimary,
                   ),
                 ),
                 const SizedBox(height: AppSpacing.md),
@@ -459,7 +461,7 @@ Widget _misDatosPreview(bool isDark) {
                     vertical: 6,
                   ),
                   decoration: BoxDecoration(
-                    color: const Color(0xFF5A8D8B)
+                    color: ModuleTheme.misDatosPrimary
                         .withValues(alpha: isDark ? 0.22 : 0.12),
                     borderRadius: AppRadius.pillAll,
                   ),
@@ -467,7 +469,7 @@ Widget _misDatosPreview(bool isDark) {
                     t.codigoTrabajador,
                     style: const TextStyle(
                       fontFamily: AppTypography.fontDisplay,
-                      color: Color(0xFF5A8D8B),
+                      color: ModuleTheme.misDatosPrimary,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
@@ -622,7 +624,7 @@ void main() {
             userProvider: user,
             arguments: <String, dynamic>{
               'title': 'Mis Datos',
-              'primaryColor': const Color(0xFF5A8D8B),
+              'primaryColor': ModuleTheme.misDatosPrimary,
             },
           ),
         );

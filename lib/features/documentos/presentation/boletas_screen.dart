@@ -425,4 +425,3 @@ class _PayslipsScreenState extends State<PayslipsScreen> {
     );
   }
 }
-

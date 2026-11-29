@@ -40,6 +40,16 @@ void main() {
     });
   });
 
+  group('AppColors module tokens', () {
+    test('conserva hex de Directorio y Mis datos', () {
+      expect(AppColors.moduleDirectorio, const Color(0xFF4CCB9E));
+      expect(AppColors.moduleDirectorioSecondary, const Color(0xFF99EECC));
+      expect(AppColors.moduleMisDatos, const Color(0xFF5A8D8B));
+      expect(AppColors.moduleMisDatosSecondary, const Color(0xFF7CA7A5));
+      expect(AppColors.dashboardDrawerPrimary, const Color(0xFF0D47A1));
+    });
+  });
+
   group('AppStatusTag', () {
     testWidgets('renderiza etiqueta de aprobado', (tester) async {
       await tester.pumpWidget(

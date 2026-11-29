@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/theme_provider.dart';
 import '../../../core/providers/user_provider.dart';
 import '../../../data/services/auth_service.dart';
@@ -57,6 +58,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   // Lista de módulos (métricas hardcodeadas retiradas en Fase 3).
+  // Colores activos via AppColors. Bloque comentado = excepciones históricas decorativas.
   final List<Map<String, dynamic>> modules = const [
     // 1. Mis Documentos
     {
@@ -66,8 +68,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
       'metric': '',
       'unit': '',
       'route': '/documentos',
-      'color1': Color(0xFF8B80C1),
-      'color2': Color(0xFFA69EDB),
+      'color1': AppColors.moduleDocumentos,
+      'color2': AppColors.moduleDocumentosSecondary,
     },
     // 2. Documentos Empresa
     {
@@ -77,8 +79,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
       'metric': '',
       'unit': '',
       'route': '/documentos-empresa',
-      'color1': Color(0xFF9B59B6),
-      'color2': Color(0xFFBB8FCE),
+      'color1': AppColors.moduleDocumentosEmpresa,
+      'color2': AppColors.moduleDocumentosEmpresaSecondary,
     },
     // 3. Vacaciones
     {
@@ -88,8 +90,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
       'metric': '',
       'unit': '',
       'route': '/vacaciones',
-      'color1': Color(0xFFFF8282),
-      'color2': Color(0xFFFFAA99),
+      'color1': AppColors.moduleVacaciones,
+      'color2': AppColors.moduleVacacionesSecondary,
     },
     // 4. Permisos
     {
@@ -99,8 +101,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
       'metric': '',
       'unit': '',
       'route': '/permisos',
-      'color1': Color(0xFF6A7EFF),
-      'color2': Color(0xFF99AAFF),
+      'color1': AppColors.modulePermisos,
+      'color2': AppColors.modulePermisosSecondary,
     },
     // 5. Marcaciones Remotas
     {
@@ -110,8 +112,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
       'metric': '',
       'unit': '',
       'route': '/marcaciones',
-      'color1': Color(0xFF2E7D32),
-      'color2': Color(0xFF66BB6A),
+      'color1': AppColors.moduleMarcaciones,
+      'color2': AppColors.moduleMarcacionesSecondary,
     },
     // 6. Directorio
     {
@@ -121,8 +123,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
       'metric': '',
       'unit': '',
       'route': '/trabajadores',
-      'color1': Color(0xFF4CCB9E),
-      'color2': Color(0xFF99EECC),
+      'color1': AppColors.moduleDirectorio,
+      'color2': AppColors.moduleDirectorioSecondary,
     },
     // 7. Mis Datos
     {
@@ -132,11 +134,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
       'metric': '',
       'unit': '',
       'route': '/mis-datos',
-      'color1': Color(0xFF5A8D8B),
-      'color2': Color(0xFF7CA7A5),
+      'color1': AppColors.moduleMisDatos,
+      'color2': AppColors.moduleMisDatosSecondary,
     },
     /*
-    // GRUPO 2: 10 COLORES SEMI-INTENSOS ANTERIORES
+    // GRUPO 2/3: módulos históricos no activos — colores decorativos (excepciones).
     {
       'title': 'Logística', 'subtitle': 'Rutas y Envíos', 'icon': Icons.local_shipping,
       'metric': '10', 'unit': 'rutas pendientes', 'route': '/logistica',
@@ -187,8 +189,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
       'metric': '+8%', 'unit': 'de ROI', 'route': '/inversiones',
       'color1': Color(0xFFD63447), 'color2': Color(0xFFE55869),
     },
-
-    // GRUPO 3: 10 NUEVOS COLORES SEMI-INTENSOS
     {
       'title': 'Recursos', 'subtitle': 'Equipos y Activos', 'icon': Icons.devices_other,
       'metric': '45', 'unit': 'activos asignados', 'route': '/recursos',
@@ -587,7 +587,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
             child: Container(
               decoration: const BoxDecoration(
                 gradient: LinearGradient(
-                  colors: [Color(0xFF0D47A1), Color(0xFF1565C0)],
+                  colors: [
+                    AppColors.dashboardDrawerPrimary,
+                    AppColors.info,
+                  ],
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
                 ),
@@ -611,13 +614,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
                         shape: BoxShape.circle,
                         border: Border.all(color: Colors.white, width: 3),
                       ),
-                      child: const CircleAvatar(
+                        child: const CircleAvatar(
                         radius: 32,
                         backgroundColor: Colors.white,
                         child: Icon(
                           Icons.person,
                           size: 36,
-                          color: Color(0xFF0D47A1),
+                          color: AppColors.dashboardDrawerPrimary,
                         ),
                       ),
                     ),
@@ -783,7 +786,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
       ),
       leading: Icon(
         icon,
-        color: isLogout ? Colors.red.shade400 : const Color(0xFF0D47A1),
+        // Logout: excepción Material shade (apariencia preservada).
+        color: isLogout
+            ? Colors.red.shade400
+            : AppColors.dashboardDrawerPrimary,
       ),
       onTap: () async {
         Navigator.pop(context); // Cierra el Drawer
@@ -817,7 +823,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
           // Navegación a otras pantallas con argumentos
           final arguments = {
             'title': title,
-            'primaryColor': const Color(0xFF0D47A1),
+            'primaryColor': AppColors.dashboardDrawerPrimary,
             'iconColor': Colors.white,
           };
           Navigator.pushNamed(context, route, arguments: arguments);
@@ -843,13 +849,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
       ),
       leading: Icon(
         isDarkMode ? Icons.dark_mode : Icons.light_mode,
-        color: const Color(0xFF0D47A1),
+        color: AppColors.dashboardDrawerPrimary,
       ),
       trailing: Switch(
         value: isDarkMode,
         onChanged: (value) => themeProvider.toggleTheme(value),
-        activeColor: const Color(0xFF1565C0),
-        activeTrackColor: const Color(0xFF1565C0).withOpacity(0.3),
+        activeColor: AppColors.info,
+        activeTrackColor: AppColors.info.withValues(alpha: 0.3),
       ),
     );
   }

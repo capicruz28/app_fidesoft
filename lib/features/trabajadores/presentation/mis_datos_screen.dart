@@ -5,6 +5,7 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_radius.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/theme/app_typography.dart';
+import '../../../core/theme/module_theme.dart';
 import '../../../core/widgets/app_card.dart';
 import '../../../core/widgets/app_error_banner.dart';
 import '../../../core/widgets/app_loading.dart';
@@ -76,7 +77,8 @@ class _MisDatosScreenState extends State<MisDatosScreen> {
   @override
   Widget build(BuildContext context) {
     final args = ModalRoute.of(context)?.settings.arguments as Map<String, dynamic>?;
-    final Color primaryColor = args?['primaryColor'] as Color? ?? const Color(0xFF5A8D8B);
+    final Color primaryColor =
+        args?['primaryColor'] as Color? ?? ModuleTheme.misDatosPrimary;
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     if (_isLoading) {

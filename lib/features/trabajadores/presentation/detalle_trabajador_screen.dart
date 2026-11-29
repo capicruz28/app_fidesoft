@@ -5,6 +5,7 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_radius.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/theme/app_typography.dart';
+import '../../../../core/theme/module_theme.dart';
 import '../../../../core/widgets/app_card.dart';
 import '../../../../core/widgets/app_section_header.dart';
 import '../../../../data/models/trabajador_model.dart';
@@ -17,7 +18,7 @@ class DetalleTrabajadorScreen extends StatelessWidget {
     required this.trabajador,
   });
 
-  static const Color _moduleColor = Color(0xFF4CCB9E);
+  static const Color _moduleColor = ModuleTheme.directorioPrimary;
 
   @override
   Widget build(BuildContext context) {

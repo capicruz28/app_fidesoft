@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/theme/app_typography.dart';
+import '../../../../core/theme/module_theme.dart';
 import '../../../../core/widgets/app_card.dart';
 import '../../../../core/widgets/app_empty_state.dart';
 import '../../../../core/widgets/app_error_banner.dart';
@@ -22,7 +23,8 @@ class ListaCumpleanosScreen extends StatefulWidget {
 }
 
 class _ListaCumpleanosScreenState extends State<ListaCumpleanosScreen> {
-  static const Color _moduleColor = Color(0xFF4CCB9E);
+  static const Color _moduleColor = ModuleTheme.directorioPrimary;
+  static const Color _moduleSecondary = ModuleTheme.directorioSecondary;
 
   final VacacionesPermisosService _service = VacacionesPermisosService();
   final TextEditingController _searchController = TextEditingController();
@@ -178,7 +180,7 @@ class _ListaCumpleanosScreenState extends State<ListaCumpleanosScreen> {
               gradient: LinearGradient(
                 colors: [
                   _moduleColor.withValues(alpha: 0.95),
-                  const Color(0xFF99EECC).withValues(alpha: 0.9),
+                  _moduleSecondary.withValues(alpha: 0.9),
                 ],
               ),
             ),
@@ -416,10 +418,10 @@ class _ListaCumpleanosScreenState extends State<ListaCumpleanosScreen> {
             height: 52,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              gradient: LinearGradient(
+              gradient: const LinearGradient(
                 colors: [
                   _moduleColor,
-                  const Color(0xFF99EECC),
+                  _moduleSecondary,
                 ],
               ),
             ),

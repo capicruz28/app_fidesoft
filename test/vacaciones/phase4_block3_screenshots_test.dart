@@ -9,7 +9,6 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:app_fidesoft/core/providers/user_provider.dart';
-import 'package:app_fidesoft/core/theme/app_colors.dart';
 import 'package:app_fidesoft/core/theme/app_theme.dart';
 import 'package:app_fidesoft/core/theme/module_theme.dart';
 import 'package:app_fidesoft/data/models/solicitud_model.dart';

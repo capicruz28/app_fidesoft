@@ -4,12 +4,11 @@ import 'package:flutter/material.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/theme/app_typography.dart';
+import '../../../core/theme/module_theme.dart';
 import '../../../core/widgets/app_submodule_tile.dart';
 
 class TrabajadoresScreen extends StatelessWidget {
   const TrabajadoresScreen({super.key});
-
-  static const Color _moduleColor = Color(0xFF4CCB9E);
 
   @override
   Widget build(BuildContext context) {
@@ -18,7 +17,7 @@ class TrabajadoresScreen extends StatelessWidget {
 
     final String moduleTitle = args?['title'] as String? ?? 'Trabajadores';
     final Color primaryColor =
-        args?['primaryColor'] as Color? ?? _moduleColor;
+        args?['primaryColor'] as Color? ?? ModuleTheme.directorioPrimary;
 
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,

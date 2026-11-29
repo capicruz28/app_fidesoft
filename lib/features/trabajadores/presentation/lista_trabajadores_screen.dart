@@ -5,6 +5,7 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_radius.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/theme/app_typography.dart';
+import '../../../../core/theme/module_theme.dart';
 import '../../../../core/widgets/app_card.dart';
 import '../../../../core/widgets/app_empty_state.dart';
 import '../../../../core/widgets/app_error_banner.dart';
@@ -22,7 +23,7 @@ class ListaTrabajadoresScreen extends StatefulWidget {
 }
 
 class _ListaTrabajadoresScreenState extends State<ListaTrabajadoresScreen> {
-  static const Color _moduleColor = Color(0xFF4CCB9E);
+  static const Color _moduleColor = ModuleTheme.directorioPrimary;
 
   final VacacionesPermisosService _service = VacacionesPermisosService();
   final TextEditingController _searchController = TextEditingController();
