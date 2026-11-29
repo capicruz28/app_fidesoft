@@ -59,10 +59,11 @@ class _PermisosScreenState extends State<PermisosScreen> {
           moduleTitle,
           style: const TextStyle(
             fontFamily: AppTypography.fontDisplay,
-            fontWeight: FontWeight.w600,
+            fontWeight: FontWeight.w700,
+            color: Colors.white,
           ),
         ),
-        backgroundColor: primaryColor,
+        backgroundColor: AppColors.primary,
         foregroundColor: Colors.white,
         iconTheme: const IconThemeData(color: Colors.white),
         elevation: 0,
