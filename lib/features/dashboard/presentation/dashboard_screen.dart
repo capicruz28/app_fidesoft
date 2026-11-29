@@ -1,21 +1,40 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import '../../../core/theme/app_colors.dart';
-import '../../../core/theme/theme_provider.dart';
+
 import '../../../core/providers/user_provider.dart';
+import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_radius.dart';
+import '../../../core/theme/app_spacing.dart';
+import '../../../core/theme/app_typography.dart';
+import '../../../core/theme/theme_provider.dart';
+import '../../../core/widgets/app_card.dart';
+import '../../../core/widgets/app_section_header.dart';
 import '../../../data/services/auth_service.dart';
 import '../../../data/services/vacaciones_permisos_service.dart';
 import '../../marcaciones/presentation/marcaciones_entry.dart';
 
+typedef OpenMarcacionesCallback = Future<void> Function(
+  BuildContext context, {
+  String title,
+  Color? primaryColor,
+});
+
 class DashboardScreen extends StatefulWidget {
   /// Cuando es true (pestaña Módulos del shell), no muestra drawer
-  /// ni AppBar de home; solo el grid de módulos con su lógica intacta.
+  /// ni AppBar de home; solo el catálogo de módulos con su lógica intacta.
+  ///
+  /// [vacacionesPermisosService] y [openMarcaciones] son inyectables solo
+  /// para pruebas; en producción se usan las implementaciones reales.
   const DashboardScreen({
     super.key,
     this.embeddedInShell = false,
+    this.vacacionesPermisosService,
+    this.openMarcaciones,
   });
 
   final bool embeddedInShell;
+  final VacacionesPermisosService? vacacionesPermisosService;
+  final OpenMarcacionesCallback? openMarcaciones;
 
   @override
   State<DashboardScreen> createState() => _DashboardScreenState();
@@ -41,9 +60,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
       final esAprobador = await userProvider.esAprobador();
 
       if (esAprobador) {
-        final service = VacacionesPermisosService();
-        final countVacaciones = await service
-            .obtenerConteoPendientesVacaciones();
+        final service =
+            widget.vacacionesPermisosService ?? VacacionesPermisosService();
+        final countVacaciones =
+            await service.obtenerConteoPendientesVacaciones();
         final countPermisos = await service.obtenerConteoPendientesPermisos();
         if (mounted) {
           setState(() {
@@ -64,7 +84,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     {
       'title': 'Mis Documentos',
       'subtitle': 'Boletas, certificados y otros',
-      'icon': Icons.description,
+      'icon': Icons.description_outlined,
       'metric': '',
       'unit': '',
       'route': '/documentos',
@@ -75,7 +95,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     {
       'title': 'Documentos Empresa',
       'subtitle': 'Reglamentos y avisos',
-      'icon': Icons.business_center,
+      'icon': Icons.business_center_outlined,
       'metric': '',
       'unit': '',
       'route': '/documentos-empresa',
@@ -86,7 +106,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     {
       'title': 'Vacaciones',
       'subtitle': 'Gestión de vacaciones',
-      'icon': Icons.beach_access,
+      'icon': Icons.beach_access_outlined,
       'metric': '',
       'unit': '',
       'route': '/vacaciones',
@@ -97,7 +117,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     {
       'title': 'Permisos',
       'subtitle': 'Solicitudes de permisos',
-      'icon': Icons.date_range,
+      'icon': Icons.date_range_outlined,
       'metric': '',
       'unit': '',
       'route': '/permisos',
@@ -119,7 +139,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     {
       'title': 'Directorio',
       'subtitle': 'Gestión de trabajadores',
-      'icon': Icons.people,
+      'icon': Icons.people_outline,
       'metric': '',
       'unit': '',
       'route': '/trabajadores',
@@ -130,7 +150,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     {
       'title': 'Mis Datos',
       'subtitle': 'Detalle del usuario',
-      'icon': Icons.person,
+      'icon': Icons.person_outline,
       'metric': '',
       'unit': '',
       'route': '/mis-datos',
@@ -241,6 +261,23 @@ class _DashboardScreenState extends State<DashboardScreen> {
     },*/
   ];
 
+  /// Categorías del catálogo (alternativa B). El orden interno preserva las
+  /// rutas y títulos existentes; Marcaciones sigue filtrándose por permiso.
+  static const List<_ModuleCategory> _categories = [
+    _ModuleCategory(
+      title: 'Documentos',
+      routes: ['/documentos', '/documentos-empresa'],
+    ),
+    _ModuleCategory(
+      title: 'Tiempo y asistencia',
+      routes: ['/vacaciones', '/permisos', '/marcaciones'],
+    ),
+    _ModuleCategory(
+      title: 'Personas',
+      routes: ['/trabajadores', '/mis-datos'],
+    ),
+  ];
+
   @override
   Widget build(BuildContext context) {
     final isDarkMode = Theme.of(context).brightness == Brightness.dark;
@@ -248,7 +285,16 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(embedded ? 'Módulos' : 'FIDESOFT'),
+        title: Text(
+          embedded ? 'Módulos' : 'FIDESOFT',
+          style: TextStyle(
+            fontFamily: AppTypography.fontDisplay,
+            fontWeight: FontWeight.w700,
+            color: embedded
+                ? null
+                : (isDarkMode ? Colors.white : Colors.black87),
+          ),
+        ),
         elevation: 0,
         automaticallyImplyLeading: !embedded,
         backgroundColor: embedded
@@ -259,306 +305,223 @@ class _DashboardScreenState extends State<DashboardScreen> {
             : (isDarkMode ? Colors.white : Colors.black87),
       ),
       drawer: embedded ? null : _buildDrawer(context),
-      body: _buildModuleGrid(context),
+      body: _buildModulesCatalog(context),
       backgroundColor: embedded
           ? Theme.of(context).scaffoldBackgroundColor
           : (isDarkMode ? Colors.grey.shade900 : Colors.grey.shade50),
     );
   }
 
-  // --- Grid de Módulos OPTIMIZADO ---
-  Widget _buildModuleGrid(BuildContext context) {
+  Widget _buildModulesCatalog(BuildContext context) {
     final permisoRemoto = context.watch<UserProvider>().permisoRemoto;
-    final modulesFiltrados = modules.where((m) {
-      if (m['route'] == '/marcaciones') {
-        return permisoRemoto;
-      }
-      return true;
-    }).toList();
+    final modulesByRoute = {
+      for (final m in modules) m['route'] as String: m,
+    };
 
-    return GridView.builder(
-      padding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 12.0),
-      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 2,
-        crossAxisSpacing: 12.0,
-        mainAxisSpacing: 12.0,
-        childAspectRatio: 1.0,
-      ),
-      itemCount: modulesFiltrados.length,
-      itemBuilder: (context, index) {
-        final module = modulesFiltrados[index];
+    final sections = <Widget>[];
+
+    for (var i = 0; i < _categories.length; i++) {
+      final category = _categories[i];
+      final categoryModules = <Map<String, dynamic>>[];
+
+      for (final route in category.routes) {
+        final module = modulesByRoute[route];
+        if (module == null) continue;
+        if (route == '/marcaciones' && !permisoRemoto) continue;
+        categoryModules.add(module);
+      }
+
+      if (categoryModules.isEmpty) continue;
+
+      sections.add(
+        AppSectionHeader(
+          title: category.title,
+          padding: EdgeInsets.only(
+            top: i == 0 ? 0 : AppSpacing.sm,
+            bottom: AppSpacing.sm,
+          ),
+        ),
+      );
+
+      for (final module in categoryModules) {
         final moduleTitle = module['title'] as String;
         int? badgeCount;
-
         if (moduleTitle == 'Vacaciones' && _pendientesVacacionesCount > 0) {
           badgeCount = _pendientesVacacionesCount;
         } else if (moduleTitle == 'Permisos' && _pendientesPermisosCount > 0) {
           badgeCount = _pendientesPermisosCount;
         }
 
-        return _buildModuleCard(
-          context,
-          moduleTitle,
-          module['subtitle'] as String,
-          module['icon'] as IconData,
-          module['metric'] as String,
-          module['unit'] as String,
-          module['route'] as String,
-          module['color1'] as Color,
-          module['color2'] as Color,
-          badgeCount: badgeCount,
+        sections.add(
+          _buildModuleTile(
+            context,
+            title: moduleTitle,
+            subtitle: module['subtitle'] as String,
+            icon: module['icon'] as IconData,
+            route: module['route'] as String,
+            accent: module['color1'] as Color,
+            badgeCount: badgeCount,
+          ),
         );
-      },
+      }
+    }
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.screenHorizontal,
+        AppSpacing.md,
+        AppSpacing.screenHorizontal,
+        AppSpacing.xl,
+      ),
+      children: sections,
     );
   }
 
-  // --- Tarjeta Modular RESPONSIVE ---
-  Widget _buildModuleCard(
-    BuildContext context,
-    String title,
-    String subtitle,
-    IconData icon,
-    String metric,
-    String unit,
-    String route,
-    Color color1,
-    Color color2, {
+  Widget _buildModuleTile(
+    BuildContext context, {
+    required String title,
+    required String subtitle,
+    required IconData icon,
+    required String route,
+    required Color accent,
     int? badgeCount,
   }) {
-    final isDarkMode = Theme.of(context).brightness == Brightness.dark;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final showBadge = badgeCount != null && badgeCount > 0;
 
-    final cardColor1 = isDarkMode
-        ? Color.lerp(color1, Colors.white, 0.2)!
-        : color1;
-    final cardColor2 = isDarkMode
-        ? Color.lerp(color2, Colors.white, 0.15)!
-        : color2;
-
-    return InkWell(
-      onTap: () async {
-        if (route == '/marcaciones') {
-          await openMarcacionesEntry(
-            context,
-            title: title,
-            primaryColor: cardColor1,
-          );
-          return;
-        }
-
-        // Si es Vacaciones o Permisos, recargar pendientes al volver
-        if (title == 'Vacaciones' || title == 'Permisos') {
-          await Navigator.pushNamed(
-            context,
-            route,
-            arguments: {
-              'title': title,
-              'primaryColor': cardColor1,
-              'iconColor': Colors.white,
-            },
-          );
-          // Recargar pendientes al volver
-          _cargarPendientes();
-        } else {
-          Navigator.pushNamed(
-            context,
-            route,
-            arguments: {
-              'title': title,
-              'primaryColor': cardColor1,
-              'iconColor': Colors.white,
-            },
-          );
-        }
-      },
-      borderRadius: BorderRadius.circular(24),
-      child: Container(
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(24),
-          boxShadow: [
-            BoxShadow(
-              color: color1.withOpacity(isDarkMode ? 0.3 : 0.25),
-              blurRadius: 16,
-              offset: const Offset(0, 8),
-              spreadRadius: 1,
-            ),
-          ],
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+      child: AppCard(
+        padding: EdgeInsets.zero,
+        elevation: 0,
+        onTap: () => _openModule(
+          context,
+          title: title,
+          route: route,
+          accent: accent,
         ),
-        child: Stack(
-          children: [
-            // Fondo con gradiente diagonal
-            Container(
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(24),
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [cardColor1, cardColor2],
-                  stops: const [0.0, 1.0],
-                ),
-              ),
-            ),
-
-            // Elementos decorativos (círculos blancos)
-            Positioned(
-              top: -30,
-              right: -20,
-              child: Container(
-                width: 100,
-                height: 100,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.md,
+            vertical: AppSpacing.sm + 2,
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 44,
+                height: 44,
                 decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: Colors.white.withOpacity(0.12),
+                  color: accent.withValues(alpha: isDark ? 0.22 : 0.12),
+                  borderRadius: AppRadius.mdAll,
+                ),
+                alignment: Alignment.center,
+                child: Icon(icon, color: accent, size: 22),
+              ),
+              const SizedBox(width: AppSpacing.md),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontFamily: AppTypography.fontDisplay,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 15,
+                        color: isDark
+                            ? AppColors.textPrimaryDark
+                            : AppColors.textPrimaryLight,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      subtitle,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontFamily: AppTypography.fontBody,
+                        fontSize: 12,
+                        height: 1.3,
+                        color: isDark
+                            ? AppColors.textSecondaryDark
+                            : AppColors.textSecondaryLight,
+                      ),
+                    ),
+                  ],
                 ),
               ),
-            ),
-            Positioned(
-              bottom: 10,
-              right: 15,
-              child: Container(
-                width: 45,
-                height: 45,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: Colors.white.withOpacity(0.08),
-                ),
-              ),
-            ),
-
-            // Contenido principal
-            SingleChildScrollView(
-              physics: const NeverScrollableScrollPhysics(),
-              child: Padding(
-                padding: const EdgeInsets.all(14.0),
-                child: SizedBox(
-                  height: 220,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      // Parte superior: ícono con badge
-                      Align(
-                        alignment: Alignment.topRight,
-                        child: Stack(
-                          clipBehavior: Clip.none,
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.all(7),
-                              decoration: BoxDecoration(
-                                color: Colors.white.withOpacity(0.3),
-                                shape: BoxShape.circle,
-                              ),
-                              child: Icon(icon, size: 20, color: Colors.white),
-                            ),
-                            // Badge de notificación
-                            if (badgeCount != null && badgeCount > 0)
-                              Positioned(
-                                right: -6,
-                                top: -6,
-                                child: Container(
-                                  padding: const EdgeInsets.all(4),
-                                  decoration: const BoxDecoration(
-                                    color: Colors.red,
-                                    shape: BoxShape.circle,
-                                  ),
-                                  constraints: const BoxConstraints(
-                                    minWidth: 18,
-                                    minHeight: 18,
-                                  ),
-                                  child: Text(
-                                    badgeCount > 99
-                                        ? '99+'
-                                        : badgeCount.toString(),
-                                    style: const TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 10,
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                    textAlign: TextAlign.center,
-                                  ),
-                                ),
-                              ),
-                          ],
-                        ),
-                      ),
-
-                      // Parte central: Título y Subtítulo
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            title,
-                            style: const TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w800,
-                              color: Colors.white,
-                              letterSpacing: -0.3,
-                              height: 1.1,
-                            ),
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          const SizedBox(height: 3),
-                          Text(
-                            subtitle,
-                            style: TextStyle(
-                              fontSize: 10,
-                              fontWeight: FontWeight.w500,
-                              color: Colors.white.withOpacity(0.9),
-                              letterSpacing: 0.2,
-                              height: 1.2,
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ],
-                      ),
-
-                      // Métrica solo si hay valor real (no hardcode).
-                      if (metric.trim().isNotEmpty || unit.trim().isNotEmpty)
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.baseline,
-                          textBaseline: TextBaseline.alphabetic,
-                          children: [
-                            if (metric.trim().isNotEmpty)
-                              Text(
-                                metric,
-                                style: const TextStyle(
-                                  fontSize: 22,
-                                  fontWeight: FontWeight.w900,
-                                  color: Colors.white,
-                                  letterSpacing: -1,
-                                  height: 1.0,
-                                ),
-                              ),
-                            if (metric.trim().isNotEmpty)
-                              const SizedBox(width: 3),
-                            if (unit.trim().isNotEmpty)
-                              Flexible(
-                                child: Text(
-                                  unit,
-                                  style: TextStyle(
-                                    fontSize: 9,
-                                    fontWeight: FontWeight.w600,
-                                    color: Colors.white.withOpacity(0.85),
-                                    height: 1.2,
-                                  ),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                          ],
-                        )
-                      else
-                        const SizedBox(height: 8),
-                    ],
+              if (showBadge) ...[
+                const SizedBox(width: AppSpacing.xs),
+                Container(
+                  constraints: const BoxConstraints(minWidth: 22, minHeight: 22),
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: AppColors.error,
+                    borderRadius: AppRadius.pillAll,
+                  ),
+                  alignment: Alignment.center,
+                  child: Text(
+                    badgeCount > 99 ? '99+' : badgeCount.toString(),
+                    style: const TextStyle(
+                      fontFamily: AppTypography.fontDisplay,
+                      color: Colors.white,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      height: 1.1,
+                    ),
                   ),
                 ),
-              ),
-            ),
-          ],
+              ],
+              const SizedBox(width: AppSpacing.xs),
+              const Icon(Icons.chevron_right, color: AppColors.secondary),
+            ],
+          ),
         ),
       ),
     );
+  }
+
+  Future<void> _openModule(
+    BuildContext context, {
+    required String title,
+    required String route,
+    required Color accent,
+  }) async {
+    if (route == '/marcaciones') {
+      final open = widget.openMarcaciones ?? openMarcacionesEntry;
+      await open(
+        context,
+        title: title,
+        primaryColor: accent,
+      );
+      return;
+    }
+
+    // Si es Vacaciones o Permisos, recargar pendientes al volver
+    if (title == 'Vacaciones' || title == 'Permisos') {
+      await Navigator.pushNamed(
+        context,
+        route,
+        arguments: {
+          'title': title,
+          'primaryColor': accent,
+          'iconColor': Colors.white,
+        },
+      );
+      _cargarPendientes();
+    } else {
+      Navigator.pushNamed(
+        context,
+        route,
+        arguments: {
+          'title': title,
+          'primaryColor': accent,
+          'iconColor': Colors.white,
+        },
+      );
+    }
   }
 
   // -------------------------------------------------------------------------
@@ -614,7 +577,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                         shape: BoxShape.circle,
                         border: Border.all(color: Colors.white, width: 3),
                       ),
-                        child: const CircleAvatar(
+                      child: const CircleAvatar(
                         radius: 32,
                         backgroundColor: Colors.white,
                         child: Icon(
@@ -859,4 +822,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
       ),
     );
   }
+}
+
+class _ModuleCategory {
+  const _ModuleCategory({
+    required this.title,
+    required this.routes,
+  });
+
+  final String title;
+  final List<String> routes;
 }
