@@ -1,16 +1,23 @@
 // lib/features/vacaciones/presentation/solicitar_vacaciones_screen.dart
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
+import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
+import 'package:provider/provider.dart';
+
+import '../../../../core/providers/user_provider.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/app_radius.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/theme/module_theme.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_card.dart';
-import '../../../../data/services/vacaciones_permisos_service.dart';
+import '../../../../core/widgets/app_error_banner.dart';
+import '../../../../core/widgets/app_loading.dart';
+import '../../../../core/widgets/app_section_header.dart';
+import '../../../../core/widgets/app_text_field.dart';
 import '../../../../data/models/saldo_vacaciones_model.dart';
-import '../../../../core/providers/user_provider.dart';
+import '../../../../data/services/vacaciones_permisos_service.dart';
 
 class SolicitarVacacionesScreen extends StatefulWidget {
   final Color primaryColor;
@@ -20,22 +27,48 @@ class SolicitarVacacionesScreen extends StatefulWidget {
     super.key,
     this.primaryColor = ModuleTheme.vacacionesPrimary,
     this.title = 'Solicitar Vacaciones',
-  });
+    VacacionesPermisosService? service,
+    Future<DateTime?> Function({
+      required DateTime initialDate,
+      required DateTime firstDate,
+      required DateTime lastDate,
+    })? pickDateForTest,
+  })  : _service = service,
+        _pickDateForTest = pickDateForTest;
+
+  /// Inyectable solo para tests.
+  final VacacionesPermisosService? _service;
+
+  /// Solo tests: sustituye [showDatePicker].
+  final Future<DateTime?> Function({
+    required DateTime initialDate,
+    required DateTime firstDate,
+    required DateTime lastDate,
+  })? _pickDateForTest;
 
   @override
-  State<SolicitarVacacionesScreen> createState() => _SolicitarVacacionesScreenState();
+  State<SolicitarVacacionesScreen> createState() =>
+      _SolicitarVacacionesScreenState();
 }
 
 class _SolicitarVacacionesScreenState extends State<SolicitarVacacionesScreen> {
   final _formKey = GlobalKey<FormState>();
-  final VacacionesPermisosService _service = VacacionesPermisosService();
-  
+  late final VacacionesPermisosService _service =
+      widget._service ?? VacacionesPermisosService();
+
   DateTime? _fechaInicio;
   DateTime? _fechaFin;
   double? _diasSolicitados;
   final _observacionController = TextEditingController();
+  final _fechaInicioController = TextEditingController();
+  final _fechaFinController = TextEditingController();
+  final _diasController = TextEditingController();
   bool _isLoading = false;
+  bool _cargandoSaldo = true;
+  String _errorSaldo = '';
   SaldoVacacionesModel? _saldo;
+
+  static final _dateFmt = DateFormat('dd/MM/yyyy', 'es');
 
   @override
   void initState() {
@@ -44,31 +77,67 @@ class _SolicitarVacacionesScreenState extends State<SolicitarVacacionesScreen> {
   }
 
   Future<void> _cargarSaldo() async {
+    setState(() {
+      _cargandoSaldo = true;
+      _errorSaldo = '';
+    });
     try {
       final saldo = await _service.obtenerMiSaldo();
+      if (!mounted) return;
       setState(() {
         _saldo = saldo;
+        _cargandoSaldo = false;
       });
     } catch (e) {
-      // Si hay error, continuamos sin mostrar el saldo
+      // Si hay error, continuamos sin mostrar el saldo (comportamiento preservado).
       print('Error al cargar saldo: $e');
+      if (!mounted) return;
+      setState(() {
+        _saldo = null;
+        _cargandoSaldo = false;
+        _errorSaldo = 'No se pudo cargar el saldo. Puede continuar la solicitud.';
+      });
     }
   }
 
-  Future<void> _selectFechaInicio() async {
-    final DateTime? picked = await showDatePicker(
+  Future<DateTime?> _pickDate({
+    required DateTime initialDate,
+    required DateTime firstDate,
+    required DateTime lastDate,
+  }) {
+    if (widget._pickDateForTest != null) {
+      return widget._pickDateForTest!(
+        initialDate: initialDate,
+        firstDate: firstDate,
+        lastDate: lastDate,
+      );
+    }
+    return showDatePicker(
       context: context,
-      initialDate: DateTime.now(),
-      firstDate: DateTime.now(),
-      lastDate: DateTime.now().add(const Duration(days: 365)),
+      initialDate: initialDate,
+      firstDate: firstDate,
+      lastDate: lastDate,
       locale: const Locale('es', 'ES'),
+    );
+  }
+
+  Future<void> _selectFechaInicio() async {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final picked = await _pickDate(
+      initialDate: _fechaInicio ?? today,
+      firstDate: today,
+      lastDate: today.add(const Duration(days: 365)),
     );
     if (picked != null) {
       setState(() {
         _fechaInicio = picked;
+        _fechaInicioController.text = _dateFmt.format(picked);
         if (_fechaFin != null && _fechaFin!.isBefore(_fechaInicio!)) {
           _fechaFin = null;
+          _fechaFinController.clear();
           _diasSolicitados = null;
+          _diasController.clear();
         }
         _calcularDias();
       });
@@ -83,16 +152,17 @@ class _SolicitarVacacionesScreenState extends State<SolicitarVacacionesScreen> {
       return;
     }
 
-    final DateTime? picked = await showDatePicker(
-      context: context,
-      initialDate: _fechaInicio ?? DateTime.now(),
-      firstDate: _fechaInicio ?? DateTime.now(),
-      lastDate: DateTime.now().add(const Duration(days: 365)),
-      locale: const Locale('es', 'ES'),
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final picked = await _pickDate(
+      initialDate: _fechaFin ?? _fechaInicio!,
+      firstDate: _fechaInicio!,
+      lastDate: today.add(const Duration(days: 365)),
     );
     if (picked != null) {
       setState(() {
         _fechaFin = picked;
+        _fechaFinController.text = _dateFmt.format(picked);
         _calcularDias();
       });
     }
@@ -102,7 +172,9 @@ class _SolicitarVacacionesScreenState extends State<SolicitarVacacionesScreen> {
     if (_fechaInicio != null && _fechaFin != null) {
       final diferencia = _fechaFin!.difference(_fechaInicio!);
       setState(() {
-        _diasSolicitados = diferencia.inDays + 1; // +1 para incluir ambos días
+        _diasSolicitados = diferencia.inDays + 1.0;
+        _diasController.text =
+            '${_diasSolicitados!.toStringAsFixed(1)} días';
       });
     }
   }
@@ -119,7 +191,7 @@ class _SolicitarVacacionesScreenState extends State<SolicitarVacacionesScreen> {
       return;
     }
 
-    // Validar saldo disponible
+    // Validar saldo disponible (soft-gate)
     if (_saldo != null && _diasSolicitados! > _saldo!.saldoDisponible) {
       final confirmar = await showDialog<bool>(
         context: context,
@@ -130,10 +202,12 @@ class _SolicitarVacacionesScreenState extends State<SolicitarVacacionesScreen> {
           ),
           actions: [
             TextButton(
+              key: const Key('btn_saldo_cancelar'),
               onPressed: () => Navigator.pop(context, false),
               child: const Text('Cancelar'),
             ),
             TextButton(
+              key: const Key('btn_saldo_continuar'),
               onPressed: () => Navigator.pop(context, true),
               child: const Text('Continuar'),
             ),
@@ -141,6 +215,7 @@ class _SolicitarVacacionesScreenState extends State<SolicitarVacacionesScreen> {
         ),
       );
       if (confirmar != true) return;
+      if (!mounted) return;
     }
 
     setState(() {
@@ -160,7 +235,9 @@ class _SolicitarVacacionesScreenState extends State<SolicitarVacacionesScreen> {
         fechaInicio: _fechaInicio!,
         fechaFin: _fechaFin!,
         diasSolicitados: _diasSolicitados!,
-        observacion: _observacionController.text.isEmpty ? null : _observacionController.text,
+        observacion: _observacionController.text.isEmpty
+            ? null
+            : _observacionController.text,
       );
 
       if (!mounted) return;
@@ -172,7 +249,7 @@ class _SolicitarVacacionesScreenState extends State<SolicitarVacacionesScreen> {
         ),
       );
 
-      Navigator.pop(context, true); // Retornar true para indicar éxito
+      Navigator.pop(context, true);
     } catch (e) {
       if (!mounted) return;
       final errorMsg = e.toString().toLowerCase();
@@ -188,7 +265,7 @@ class _SolicitarVacacionesScreenState extends State<SolicitarVacacionesScreen> {
               'primero la solicitud anterior desde tu historial.',
               style: TextStyle(color: Colors.white, height: 1.35),
             ),
-            backgroundColor: widget.primaryColor,
+            backgroundColor: AppColors.primary,
             duration: const Duration(seconds: 6),
             behavior: SnackBarBehavior.floating,
           ),
@@ -213,194 +290,287 @@ class _SolicitarVacacionesScreenState extends State<SolicitarVacacionesScreen> {
   @override
   void dispose() {
     _observacionController.dispose();
+    _fechaInicioController.dispose();
+    _fechaFinController.dispose();
+    _diasController.dispose();
     super.dispose();
+  }
+
+  Widget _dateField({
+    required Key key,
+    required TextEditingController controller,
+    required String label,
+    required VoidCallback onPick,
+    required String? Function(String?) validator,
+  }) {
+    return Stack(
+      key: key,
+      alignment: Alignment.center,
+      children: [
+        AppTextField(
+          controller: controller,
+          label: label,
+          prefixIcon: Icons.calendar_today_outlined,
+          suffixIcon: const Icon(Icons.event_outlined),
+          enabled: !_isLoading,
+          validator: validator,
+        ),
+        Positioned.fill(
+          child: Material(
+            color: Colors.transparent,
+            child: InkWell(
+              borderRadius: AppRadius.mdAll,
+              onTap: _isLoading ? null : onPick,
+            ),
+          ),
+        ),
+      ],
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    final primaryColor = ModuleTheme.resolvePrimaryColor(
-      context,
-      fallback: widget.primaryColor,
-    );
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final primaryText =
+        isDark ? AppColors.textPrimaryDark : AppColors.textPrimaryLight;
+    final secondary =
+        isDark ? AppColors.textSecondaryDark : AppColors.textSecondaryLight;
 
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+      resizeToAvoidBottomInset: true,
       appBar: AppBar(
         title: Text(
           widget.title,
-          style: const TextStyle(
+          style: TextStyle(
             fontFamily: AppTypography.fontDisplay,
-            fontWeight: FontWeight.w600,
+            fontWeight: FontWeight.w700,
+            color: isDark ? AppColors.textPrimaryDark : Colors.white,
           ),
         ),
-        backgroundColor: primaryColor,
+        backgroundColor: AppColors.primary,
         foregroundColor: Colors.white,
         elevation: 0,
       ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(AppSpacing.screenHorizontal),
-        child: Form(
-          key: _formKey,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (_saldo != null)
-                AppCard(
-                  color: isDark
-                      ? AppColors.complementary.withValues(alpha: 0.16)
-                      : AppColors.infoSoft,
-                  borderColor: AppColors.complementary.withValues(alpha: 0.35),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Saldo de Vacaciones',
-                        style: TextStyle(
-                          fontFamily: AppTypography.fontDisplay,
-                          fontSize: 16,
-                          fontWeight: FontWeight.w700,
-                          color: isDark
-                              ? AppColors.textPrimaryDark
-                              : AppColors.textPrimaryLight,
+      body: SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(AppSpacing.screenHorizontal),
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+          child: Form(
+            key: _formKey,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const SizedBox(height: AppSpacing.sm),
+                AppSectionHeader(
+                  title: 'Saldo',
+                  padding: EdgeInsets.zero,
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                if (_cargandoSaldo)
+                  const AppCard(
+                    child: AppLoading(
+                      key: Key('vacaciones_saldo_loading'),
+                      message: 'Cargando saldo...',
+                      size: 28,
+                    ),
+                  )
+                else if (_saldo != null)
+                  AppCard(
+                    key: const Key('vacaciones_saldo_card'),
+                    color: isDark
+                        ? AppColors.complementary.withValues(alpha: 0.16)
+                        : AppColors.infoSoft,
+                    borderColor:
+                        AppColors.complementary.withValues(alpha: 0.35),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Saldo de Vacaciones',
+                          style: TextStyle(
+                            fontFamily: AppTypography.fontDisplay,
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                            color: primaryText,
+                          ),
                         ),
+                        const SizedBox(height: AppSpacing.sm),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                'Días disponibles',
+                                style: TextStyle(
+                                  fontFamily: AppTypography.fontBody,
+                                  color: secondary,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: AppSpacing.sm),
+                            Flexible(
+                              child: Text(
+                                key: const Key('vacaciones_saldo_disponible'),
+                                '${_saldo!.saldoDisponible.toStringAsFixed(1)} días',
+                                textAlign: TextAlign.end,
+                                style: const TextStyle(
+                                  fontFamily: AppTypography.fontDisplay,
+                                  fontSize: 20,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.primary,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: AppSpacing.xs),
+                        Text(
+                          'Total asignado: ${_saldo!.diasAsignadosTotales.toStringAsFixed(1)} días',
+                          style: TextStyle(
+                            fontFamily: AppTypography.fontBody,
+                            fontSize: 12,
+                            color: secondary,
+                          ),
+                        ),
+                        Text(
+                          'Días usados: ${_saldo!.diasUsados.toStringAsFixed(1)} días',
+                          style: TextStyle(
+                            fontFamily: AppTypography.fontBody,
+                            fontSize: 12,
+                            color: secondary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  )
+                else if (_errorSaldo.isNotEmpty)
+                  AppErrorBanner(
+                    key: const Key('vacaciones_saldo_error'),
+                    message: _errorSaldo,
+                    onRetry: _cargarSaldo,
+                  ),
+                const SizedBox(height: AppSpacing.lg),
+                AppSectionHeader(
+                  title: 'Periodo',
+                  padding: EdgeInsets.zero,
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                AppCard(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _dateField(
+                        key: const Key('field_fecha_inicio'),
+                        controller: _fechaInicioController,
+                        label: 'Fecha de Inicio *',
+                        onPick: _selectFechaInicio,
+                        validator: (value) {
+                          if (_fechaInicio == null) {
+                            return 'Seleccione la fecha de inicio';
+                          }
+                          return null;
+                        },
                       ),
-                      const SizedBox(height: AppSpacing.sm),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Text(
-                            'Días disponibles',
+                      const SizedBox(height: AppSpacing.md),
+                      _dateField(
+                        key: const Key('field_fecha_fin'),
+                        controller: _fechaFinController,
+                        label: 'Fecha de Fin *',
+                        onPick: _selectFechaFin,
+                        validator: (value) {
+                          if (_fechaFin == null) {
+                            return 'Seleccione la fecha de fin';
+                          }
+                          if (_fechaInicio != null &&
+                              _fechaFin!.isBefore(_fechaInicio!)) {
+                            return 'La fecha de fin debe ser posterior a la fecha de inicio';
+                          }
+                          return null;
+                        },
+                      ),
+                      if (_fechaInicio != null && _fechaFin != null) ...[
+                        const SizedBox(height: AppSpacing.md),
+                        Container(
+                          key: const Key('vacaciones_resumen_periodo'),
+                          padding: const EdgeInsets.all(AppSpacing.sm),
+                          decoration: BoxDecoration(
+                            color: isDark
+                                ? AppColors.surfaceMutedDark
+                                : AppColors.surfaceMutedLight,
+                            borderRadius: AppRadius.mdAll,
+                          ),
+                          child: Text(
+                            'Del ${_dateFmt.format(_fechaInicio!)} al ${_dateFmt.format(_fechaFin!)}',
                             style: TextStyle(
                               fontFamily: AppTypography.fontBody,
-                              color: isDark
-                                  ? AppColors.textSecondaryDark
-                                  : AppColors.textSecondaryLight,
+                              fontSize: 13,
+                              color: secondary,
                             ),
                           ),
-                          Text(
-                            '${_saldo!.saldoDisponible.toStringAsFixed(1)} días',
-                            style: TextStyle(
-                              fontFamily: AppTypography.fontDisplay,
-                              fontSize: 20,
-                              fontWeight: FontWeight.w700,
-                              color: primaryColor,
-                            ),
-                          ),
+                        ),
+                      ],
+                      const SizedBox(height: AppSpacing.md),
+                      AppTextField(
+                        key: const Key('field_dias_solicitados'),
+                        controller: _diasController,
+                        label: 'Días Solicitados',
+                        prefixIcon: Icons.calculate_outlined,
+                        enabled: false,
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.lg),
+                AppSectionHeader(
+                  title: 'Observaciones',
+                  padding: EdgeInsets.zero,
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                AppCard(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      AppTextField(
+                        key: const Key('field_observaciones'),
+                        controller: _observacionController,
+                        label: 'Observaciones (Opcional)',
+                        hint: 'Ingrese cualquier comentario adicional...',
+                        prefixIcon: Icons.notes_outlined,
+                        maxLines: 4,
+                        enabled: !_isLoading,
+                        inputFormatters: [
+                          LengthLimitingTextInputFormatter(500),
                         ],
+                        onChanged: (_) => setState(() {}),
                       ),
                       const SizedBox(height: AppSpacing.xs),
-                      Text(
-                        'Total asignado: ${_saldo!.diasAsignadosTotales.toStringAsFixed(1)} días',
-                        style: TextStyle(
-                          fontFamily: AppTypography.fontBody,
-                          fontSize: 12,
-                          color: isDark
-                              ? AppColors.textSecondaryDark
-                              : AppColors.textSecondaryLight,
-                        ),
-                      ),
-                      Text(
-                        'Días usados: ${_saldo!.diasUsados.toStringAsFixed(1)} días',
-                        style: TextStyle(
-                          fontFamily: AppTypography.fontBody,
-                          fontSize: 12,
-                          color: isDark
-                              ? AppColors.textSecondaryDark
-                              : AppColors.textSecondaryLight,
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: Text(
+                          '${_observacionController.text.length}/500',
+                          style: TextStyle(
+                            fontFamily: AppTypography.fontBody,
+                            fontSize: 12,
+                            color: secondary,
+                          ),
                         ),
                       ),
                     ],
                   ),
                 ),
-              const SizedBox(height: AppSpacing.lg),
-
-              TextFormField(
-                readOnly: true,
-                decoration: InputDecoration(
-                  labelText: 'Fecha de Inicio *',
-                  prefixIcon: const Icon(Icons.calendar_today),
-                  suffixIcon: IconButton(
-                    icon: const Icon(Icons.event),
-                    onPressed: _selectFechaInicio,
-                  ),
+                const SizedBox(height: AppSpacing.xl),
+                AppButton(
+                  key: const Key('btn_enviar_vacaciones'),
+                  label: MediaQuery.sizeOf(context).width < 360
+                      ? 'Enviar'
+                      : 'Enviar solicitud',
+                  icon: Icons.send_rounded,
+                  isLoading: _isLoading,
+                  onPressed: _isLoading ? null : _enviarSolicitud,
                 ),
-                controller: TextEditingController(
-                  text: _fechaInicio != null
-                      ? DateFormat('dd/MM/yyyy', 'es').format(_fechaInicio!)
-                      : '',
-                ),
-                onTap: _selectFechaInicio,
-                validator: (value) {
-                  if (_fechaInicio == null) {
-                    return 'Seleccione la fecha de inicio';
-                  }
-                  return null;
-                },
-              ),
-              const SizedBox(height: AppSpacing.md),
-
-              TextFormField(
-                readOnly: true,
-                decoration: InputDecoration(
-                  labelText: 'Fecha de Fin *',
-                  prefixIcon: const Icon(Icons.calendar_today),
-                  suffixIcon: IconButton(
-                    icon: const Icon(Icons.event),
-                    onPressed: _selectFechaFin,
-                  ),
-                ),
-                controller: TextEditingController(
-                  text: _fechaFin != null
-                      ? DateFormat('dd/MM/yyyy', 'es').format(_fechaFin!)
-                      : '',
-                ),
-                onTap: _selectFechaFin,
-                validator: (value) {
-                  if (_fechaFin == null) {
-                    return 'Seleccione la fecha de fin';
-                  }
-                  if (_fechaInicio != null && _fechaFin!.isBefore(_fechaInicio!)) {
-                    return 'La fecha de fin debe ser posterior a la fecha de inicio';
-                  }
-                  return null;
-                },
-              ),
-              const SizedBox(height: AppSpacing.md),
-
-              TextFormField(
-                readOnly: true,
-                decoration: const InputDecoration(
-                  labelText: 'Días Solicitados',
-                  prefixIcon: Icon(Icons.calculate),
-                ),
-                controller: TextEditingController(
-                  text: _diasSolicitados != null
-                      ? '${_diasSolicitados!.toStringAsFixed(1)} días'
-                      : '',
-                ),
-              ),
-              const SizedBox(height: AppSpacing.md),
-
-              TextFormField(
-                controller: _observacionController,
-                decoration: const InputDecoration(
-                  labelText: 'Observaciones (Opcional)',
-                  prefixIcon: Icon(Icons.note),
-                  hintText: 'Ingrese cualquier comentario adicional...',
-                ),
-                maxLines: 4,
-                maxLength: 500,
-              ),
-              const SizedBox(height: AppSpacing.xl),
-
-              AppButton(
-                label: 'Enviar solicitud',
-                icon: Icons.send_rounded,
-                isLoading: _isLoading,
-                onPressed: _isLoading ? null : _enviarSolicitud,
-              ),
-            ],
+                const SizedBox(height: AppSpacing.lg),
+              ],
+            ),
           ),
         ),
       ),
