@@ -106,14 +106,28 @@ void main() {
     expect(emptyOrError, isTrue);
   });
 
-  testWidgets('pestaña Perfil muestra cerrar sesión', (tester) async {
+  testWidgets('pestaña Perfil muestra cerrar sesión y RUC', (tester) async {
     await pumpShell(tester);
 
     await tester.tap(find.text('Perfil').last);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
 
-    expect(find.text('Cerrar sesión'), findsOneWidget);
+    expect(find.text('RUC 20123456789'), findsOneWidget);
+    expect(find.text('Mis datos'), findsOneWidget);
+    await tester.dragUntilVisible(
+      find.text('Tema de la aplicación'),
+      find.byType(ListView).last,
+      const Offset(0, -240),
+    );
+    await tester.pump();
     expect(find.text('Tema de la aplicación'), findsOneWidget);
+    await tester.dragUntilVisible(
+      find.text('Cerrar sesión'),
+      find.byType(ListView).last,
+      const Offset(0, -240),
+    );
+    await tester.pump();
+    expect(find.text('Cerrar sesión'), findsOneWidget);
   });
 }
