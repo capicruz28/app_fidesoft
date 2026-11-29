@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
 import '../../../core/providers/user_provider.dart';
@@ -13,15 +12,16 @@ import '../../../core/widgets/app_empty_state.dart';
 import '../../../core/widgets/app_error_banner.dart';
 import '../../../core/widgets/app_loading.dart';
 import '../../../core/widgets/app_section_header.dart';
-import '../../../core/widgets/app_status_tag.dart';
 import '../../../data/models/saldo_vacaciones_model.dart';
-import '../../../data/models/solicitud_model.dart';
 import '../../../data/models/trabajador_model.dart';
 import '../../../data/services/document_service.dart';
 import '../../../data/services/marcaciones_service.dart';
 import '../../../data/services/vacaciones_permisos_service.dart';
 import '../../documentos/presentation/pdf_viewer_screen.dart';
 import '../../marcaciones/presentation/marcaciones_entry.dart';
+import '../activity/activity_feed_loader.dart';
+import '../activity/activity_item.dart';
+import '../activity/activity_tile.dart';
 
 /// Dashboard corporativo de Inicio (Fase 3).
 ///
@@ -42,6 +42,7 @@ class _InicioTabScreenState extends State<InicioTabScreen> {
   final _vacacionesService = VacacionesPermisosService();
   final _documentService = DocumentService();
   final _marcacionesService = MarcacionesService();
+  final _activityLoader = ActivityFeedLoader();
 
   bool _bootLoading = true;
 
@@ -55,7 +56,7 @@ class _InicioTabScreenState extends State<InicioTabScreen> {
   int _pendientesAprobar = 0;
   String? _aprobacionError;
 
-  List<_ActivityItem> _actividad = [];
+  List<ActivityItem> _actividad = [];
   String? _actividadError;
   bool _actividadLoaded = false;
 
@@ -76,7 +77,7 @@ class _InicioTabScreenState extends State<InicioTabScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) => _cargarDashboard());
   }
 
-  Future<void> _cargarDashboard() async {
+  Future<void> _cargarDashboard({bool forceRefresh = false}) async {
     if (!mounted) return;
     setState(() {
       _bootLoading = true;
@@ -95,7 +96,7 @@ class _InicioTabScreenState extends State<InicioTabScreen> {
     // Secciones en paralelo; cada una tolera su propio fallo.
     await Future.wait([
       _cargarSaldo(),
-      _cargarMisPendientesYActividad(),
+      _cargarMisPendientesYActividad(forceRefresh: forceRefresh),
       _cargarAprobaciones(),
       _cargarAvisos(),
       _cargarCumpleanos(),
@@ -123,61 +124,21 @@ class _InicioTabScreenState extends State<InicioTabScreen> {
     }
   }
 
-  Future<void> _cargarMisPendientesYActividad() async {
+  Future<void> _cargarMisPendientesYActividad({
+    bool forceRefresh = false,
+  }) async {
     try {
-      final solicitudes =
-          await _vacacionesService.misSolicitudesVacaciones(page: 1, limit: 20);
-      final pendientes =
-          solicitudes.where((s) => s.estado.toUpperCase() == 'P').length;
-
-      final items = solicitudes.map(_ActivityItem.fromSolicitud).toList()
-        ..sort((a, b) {
-          final da = a.date ?? DateTime.fromMillisecondsSinceEpoch(0);
-          final db = b.date ?? DateTime.fromMillisecondsSinceEpoch(0);
-          return db.compareTo(da);
-        });
-
-      // Boleta reciente (año actual) como actividad documental, no como FCM.
-      try {
-        final anio = DateTime.now().year.toString();
-        final boletas =
-            await _documentService.obtenerBoletasPago(anio: anio);
-        if (boletas.isNotEmpty) {
-          final b = boletas.first;
-          final mes = (b['mes'] ?? '').toString();
-          final titulo = _boletaTitle(b);
-          final anioDoc = (b['anio'] ?? anio).toString();
-          items.insert(
-            0,
-            _ActivityItem(
-              title: titulo,
-              subtitle: 'Documento disponible',
-              estado: 'INFO',
-              estadoLabel: 'Disponible',
-              date: DateTime.tryParse(
-                '$anioDoc-${mes.padLeft(2, '0')}-01',
-              ),
-              icon: Icons.description_outlined,
-              onTapRoute: '/documentos/boletas',
-              onTapArgs: {
-                'title': 'Boletas',
-                'primaryColor': AppColors.primary,
-                'iconColor': Colors.white,
-              },
-            ),
-          );
-        }
-      } catch (_) {
-        // Sin boletas no se inventa actividad.
-      }
-
+      // Comparte cache/in-flight con Actividad (IndexedStack monta ambas).
+      final feed = await _activityLoader.load(forceRefresh: forceRefresh);
       if (!mounted) return;
       setState(() {
-        _misPendientes = pendientes;
-        _misPendientesError = null;
-        _actividad = items.take(8).toList();
+        _misPendientes = feed.pendientesCount;
+        _misPendientesError = feed.solicitudesError;
+        _actividad = feed.items.take(8).toList();
         _actividadLoaded = true;
-        _actividadError = null;
+        _actividadError = feed.isTotalFailure
+            ? feed.combinedErrorMessage
+            : (feed.hasItems ? null : feed.combinedErrorMessage);
       });
     } catch (e) {
       if (!mounted) return;
@@ -291,28 +252,6 @@ class _InicioTabScreenState extends State<InicioTabScreen> {
     return parts.first;
   }
 
-  static String _boletaTitle(Map<String, dynamic> b) {
-    const months = {
-      '01': 'Enero',
-      '02': 'Febrero',
-      '03': 'Marzo',
-      '04': 'Abril',
-      '05': 'Mayo',
-      '06': 'Junio',
-      '07': 'Julio',
-      '08': 'Agosto',
-      '09': 'Septiembre',
-      '10': 'Octubre',
-      '11': 'Noviembre',
-      '12': 'Diciembre',
-    };
-    final mesKey = (b['mes'] ?? '').toString().padLeft(2, '0');
-    final mes = months[mesKey] ?? '';
-    final anio = (b['anio'] ?? '').toString();
-    if (mes.isEmpty) return 'Boleta disponible';
-    return 'Boleta $mes $anio';
-  }
-
   static String _resumenMarcacion(Map<String, dynamic> estado) {
     String pick(String key) {
       final v = estado[key];
@@ -418,7 +357,7 @@ class _InicioTabScreenState extends State<InicioTabScreen> {
         bottom: false,
         child: RefreshIndicator(
           color: AppColors.primary,
-          onRefresh: _cargarDashboard,
+          onRefresh: () => _cargarDashboard(forceRefresh: true),
           child: CustomScrollView(
             physics: const AlwaysScrollableScrollPhysics(),
             slivers: [
@@ -517,7 +456,8 @@ class _InicioTabScreenState extends State<InicioTabScreen> {
                     loaded: _actividadLoaded || !_bootLoading,
                     error: _actividadError,
                     items: _actividad,
-                    onRetry: _cargarMisPendientesYActividad,
+                    onRetry: () =>
+                        _cargarMisPendientesYActividad(forceRefresh: true),
                   ),
                 ),
               ),
@@ -1004,7 +944,7 @@ class _ActividadSection extends StatelessWidget {
 
   final bool loaded;
   final String? error;
-  final List<_ActivityItem> items;
+  final List<ActivityItem> items;
   final VoidCallback onRetry;
 
   @override
@@ -1030,41 +970,12 @@ class _ActividadSection extends StatelessWidget {
       padding: EdgeInsets.zero,
       child: Column(
         children: [
-          for (var i = 0; i < items.length; i++) ...[
-            if (i > 0) const Divider(height: 1),
-            ListTile(
-              leading: Icon(items[i].icon, color: AppColors.primary),
-              title: Text(
-                items[i].title,
-                style: Theme.of(context).textTheme.titleSmall,
-              ),
-              subtitle: Text(
-                [
-                  if (items[i].subtitle.isNotEmpty) items[i].subtitle,
-                  if (items[i].date != null)
-                    DateFormat('dd/MM/yyyy', 'es').format(items[i].date!),
-                ].where((e) => e.isNotEmpty).join(' · '),
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
-              trailing: AppStatusTag(
-                label: items[i].estadoLabel,
-                estado: items[i].estado == 'INFO' ? null : items[i].estado,
-                foreground:
-                    items[i].estado == 'INFO' ? AppColors.info : null,
-                background: items[i].estado == 'INFO'
-                    ? AppColors.infoSoft
-                    : null,
-              ),
-              onTap: () {
-                if (items[i].onTapRoute == null) return;
-                Navigator.pushNamed(
-                  context,
-                  items[i].onTapRoute!,
-                  arguments: items[i].onTapArgs,
-                );
-              },
+          for (var i = 0; i < items.length; i++)
+            ActivityTile(
+              item: items[i],
+              compact: true,
+              showDivider: i < items.length - 1,
             ),
-          ],
         ],
       ),
     );
@@ -1206,61 +1117,6 @@ class _CumpleanosSection extends StatelessWidget {
           );
         },
       ),
-    );
-  }
-}
-
-class _ActivityItem {
-  const _ActivityItem({
-    required this.title,
-    required this.subtitle,
-    required this.estado,
-    required this.estadoLabel,
-    required this.icon,
-    this.date,
-    this.onTapRoute,
-    this.onTapArgs,
-  });
-
-  final String title;
-  final String subtitle;
-  final String estado;
-  final String estadoLabel;
-  final IconData icon;
-  final DateTime? date;
-  final String? onTapRoute;
-  final Map<String, dynamic>? onTapArgs;
-
-  factory _ActivityItem.fromSolicitud(SolicitudModel s) {
-    final isPermiso = s.tipoSolicitud.toUpperCase() == 'P';
-    final estado = s.estado.toUpperCase();
-    return _ActivityItem(
-      title: isPermiso
-          ? (s.nombrePermiso?.isNotEmpty == true
-              ? s.nombrePermiso!
-              : 'Solicitud de permiso')
-          : 'Solicitud de vacaciones',
-      subtitle:
-          '${DateFormat('dd/MM', 'es').format(s.fechaInicio)} - ${DateFormat('dd/MM', 'es').format(s.fechaFin)}',
-      estado: estado,
-      estadoLabel: switch (estado) {
-        'A' => 'Aprobada',
-        'P' => 'Pendiente',
-        'R' => 'Rechazada',
-        'N' => 'Anulada',
-        _ => estado,
-      },
-      icon: isPermiso ? Icons.date_range : Icons.beach_access,
-      date: s.fechaRegistro ?? s.fechaInicio,
-      onTapRoute: isPermiso
-          ? '/permisos/mis-solicitudes'
-          : '/vacaciones/mis-solicitudes',
-      onTapArgs: {
-        'title': isPermiso ? 'Mis Permisos' : 'Mis Solicitudes',
-        'primaryColor':
-            isPermiso ? ModuleTheme.permisosPrimary : ModuleTheme.vacacionesPrimary,
-        'iconColor': Colors.white,
-      },
     );
   }
 }

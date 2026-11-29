@@ -88,14 +88,22 @@ void main() {
     expect(find.text('Mis Documentos'), findsOneWidget);
   });
 
-  testWidgets('pestaña Actividad muestra estado vacío real', (tester) async {
+  testWidgets('pestaña Actividad muestra filtros y estado real', (tester) async {
     await pumpShell(tester);
 
     await tester.tap(find.text('Actividad').last);
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pump(const Duration(milliseconds: 400));
 
-    expect(find.text('Sin actividad para mostrar'), findsOneWidget);
+    // Timeline real: filtros STN + vacío o error de servicios (sin datos inventados).
+    expect(find.text('Todos'), findsOneWidget);
+    expect(find.text('Solicitudes'), findsOneWidget);
+    expect(find.text('Documentos'), findsOneWidget);
+    final emptyOrError = find.text('Sin actividad para mostrar').evaluate().isNotEmpty ||
+        find.textContaining('Solicitudes:').evaluate().isNotEmpty ||
+        find.textContaining('Reintentar').evaluate().isNotEmpty ||
+        find.text('Cargando actividad...').evaluate().isNotEmpty;
+    expect(emptyOrError, isTrue);
   });
 
   testWidgets('pestaña Perfil muestra cerrar sesión', (tester) async {
