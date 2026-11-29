@@ -1,20 +1,37 @@
-// lib/features/auth/presentation/perfil_usuario_screen.dart
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import '../../../data/services/auth_service.dart';
-import '../../../data/models/user_profile_model.dart';
+
 import '../../../core/providers/user_provider.dart';
+import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_radius.dart';
+import '../../../core/theme/app_spacing.dart';
+import '../../../core/theme/app_typography.dart';
+import '../../../core/widgets/app_card.dart';
+import '../../../core/widgets/app_error_banner.dart';
+import '../../../core/widgets/app_loading.dart';
+import '../../../core/widgets/app_section_header.dart';
+import '../../../data/models/user_profile_model.dart';
+import '../../../data/services/auth_service.dart';
 import 'cambiar_contrasena_screen.dart';
 
+/// Pantalla Mi Perfil: datos de cuenta de acceso (Bloque 5.3-A).
+///
+/// Conserva carga vía [AuthService.obtenerPerfilUsuario] (`GET /auth/me/`),
+/// actualización de email en [UserProvider] y navegación local a cambiar contraseña.
 class PerfilUsuarioScreen extends StatefulWidget {
-  const PerfilUsuarioScreen({super.key});
+  const PerfilUsuarioScreen({super.key, AuthService? authService})
+      : _authService = authService;
+
+  /// Inyectable solo para tests; en producción se usa [AuthService] real.
+  final AuthService? _authService;
 
   @override
   State<PerfilUsuarioScreen> createState() => _PerfilUsuarioScreenState();
 }
 
 class _PerfilUsuarioScreenState extends State<PerfilUsuarioScreen> {
-  final AuthService _authService = AuthService();
+  late final AuthService _authService =
+      widget._authService ?? AuthService();
   UserProfileModel? _perfil;
   bool _isLoading = true;
   String _error = '';
@@ -45,8 +62,10 @@ class _PerfilUsuarioScreenState extends State<PerfilUsuarioScreen> {
     } catch (e) {
       if (mounted) {
         final errMsg = e.toString();
-        if (errMsg.contains('SESSION_EXPIRED') || errMsg.contains('credenciales')) {
-          final userProvider = Provider.of<UserProvider>(context, listen: false);
+        if (errMsg.contains('SESSION_EXPIRED') ||
+            errMsg.contains('credenciales')) {
+          final userProvider =
+              Provider.of<UserProvider>(context, listen: false);
           userProvider.logout();
           await _authService.logout();
           await _authService.clearSavedCredentials();
@@ -62,285 +81,171 @@ class _PerfilUsuarioScreenState extends State<PerfilUsuarioScreen> {
     }
   }
 
+  Future<void> _abrirCambiarContrasena() async {
+    final resultado = await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => const CambiarContrasenaScreen(),
+      ),
+    );
+    if (resultado == true && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Contraseña cambiada exitosamente'),
+          backgroundColor: AppColors.success,
+        ),
+      );
+    }
+  }
+
+  static String _initials(String nombre, String apellido) {
+    final n = nombre.trim();
+    final a = apellido.trim();
+    if (n.isEmpty && a.isEmpty) return '?';
+    if (n.isEmpty) return a.substring(0, 1).toUpperCase();
+    if (a.isEmpty) return n.substring(0, 1).toUpperCase();
+    return (n.substring(0, 1) + a.substring(0, 1)).toUpperCase();
+  }
+
+  static String? _nonEmpty(String? value) {
+    final trimmed = value?.trim() ?? '';
+    return trimmed.isEmpty ? null : trimmed;
+  }
+
   @override
   Widget build(BuildContext context) {
-    final isDarkMode = Theme.of(context).brightness == Brightness.dark;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Scaffold(
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(
-        title: const Text('Mi Perfil'),
-        backgroundColor: Theme.of(context).primaryColor,
+        title: Text(
+          'Mi Perfil',
+          style: TextStyle(
+            fontFamily: AppTypography.fontDisplay,
+            fontWeight: FontWeight.w700,
+            color: isDark ? AppColors.textPrimaryDark : Colors.white,
+          ),
+        ),
+        backgroundColor: AppColors.primary,
         foregroundColor: Colors.white,
         elevation: 0,
       ),
       body: _isLoading
-          ? const Center(child: CircularProgressIndicator())
+          ? const AppLoading(message: 'Cargando perfil...')
           : _error.isNotEmpty
-              ? Center(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(Icons.error_outline, size: 64, color: Colors.red[300]),
-                      const SizedBox(height: 16),
-                      Text(
-                        _error,
-                        style: TextStyle(color: Colors.red[700]),
-                        textAlign: TextAlign.center,
-                      ),
-                      const SizedBox(height: 16),
-                      ElevatedButton(
-                        onPressed: _cargarPerfil,
-                        child: const Text('Reintentar'),
-                      ),
-                    ],
+              ? Padding(
+                  padding: const EdgeInsets.all(AppSpacing.screenHorizontal),
+                  child: Center(
+                    child: AppErrorBanner(
+                      message: _error,
+                      onRetry: _cargarPerfil,
+                    ),
                   ),
                 )
               : _perfil == null
-                  ? const Center(child: Text('No se pudo cargar el perfil'))
+                  ? const Center(
+                      child: Text(
+                        'No se pudo cargar el perfil',
+                        style: TextStyle(fontFamily: AppTypography.fontBody),
+                      ),
+                    )
                   : RefreshIndicator(
+                      color: AppColors.primary,
                       onRefresh: _cargarPerfil,
                       child: SingleChildScrollView(
                         physics: const AlwaysScrollableScrollPhysics(),
+                        padding: const EdgeInsets.all(
+                          AppSpacing.screenHorizontal,
+                        ),
                         child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            // Header con avatar y nombre
-                            Container(
-                              width: double.infinity,
-                              decoration: BoxDecoration(
-                                gradient: LinearGradient(
-                                  colors: [
-                                    Theme.of(context).primaryColor,
-                                    Theme.of(context).primaryColor.withOpacity(0.8),
+                            const SizedBox(height: AppSpacing.md),
+                            _ProfileAccountHeader(
+                              initials: _initials(
+                                _perfil!.nombre,
+                                _perfil!.apellido,
+                              ),
+                              name: _perfil!.nombreCompleto,
+                              email: _perfil!.correo,
+                              phone: _nonEmpty(_perfil!.telefono),
+                              isActive: _perfil!.esActivo,
+                              isDark: isDark,
+                            ),
+                            const SizedBox(height: AppSpacing.xl),
+                            const AppSectionHeader(
+                              title: 'Información de cuenta',
+                              padding: EdgeInsets.only(bottom: AppSpacing.sm),
+                            ),
+                            AppCard(
+                              padding: EdgeInsets.zero,
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  _InfoTile(
+                                    icon: Icons.account_circle_outlined,
+                                    label: 'Nombre de usuario',
+                                    value: _perfil!.nombreUsuario,
+                                    isDark: isDark,
+                                  ),
+                                  const Divider(height: 1),
+                                  _InfoTile(
+                                    icon: Icons.email_outlined,
+                                    label: 'Correo',
+                                    value: _perfil!.correo,
+                                    isDark: isDark,
+                                  ),
+                                  if (_nonEmpty(_perfil!.telefono) !=
+                                      null) ...[
+                                    const Divider(height: 1),
+                                    _InfoTile(
+                                      icon: Icons.phone_outlined,
+                                      label: 'Teléfono',
+                                      value: _nonEmpty(_perfil!.telefono)!,
+                                      isDark: isDark,
+                                    ),
                                   ],
-                                  begin: Alignment.topLeft,
-                                  end: Alignment.bottomRight,
+                                ],
+                              ),
+                            ),
+                            if (_hasLaboralInfo(_perfil!)) ...[
+                              const SizedBox(height: AppSpacing.lg),
+                              const AppSectionHeader(
+                                title: 'Información laboral',
+                                padding:
+                                    EdgeInsets.only(bottom: AppSpacing.sm),
+                              ),
+                              AppCard(
+                                padding: EdgeInsets.zero,
+                                child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    ..._laboralTiles(_perfil!, isDark),
+                                  ],
                                 ),
                               ),
-                              padding: const EdgeInsets.all(24),
-                              child: Column(
-                                children: [
-                                  const SizedBox(height: 20),
-                                  // Avatar grande
-                                  Container(
-                                    decoration: BoxDecoration(
-                                      shape: BoxShape.circle,
-                                      border: Border.all(
-                                        color: Colors.white,
-                                        width: 4,
-                                      ),
-                                      boxShadow: [
-                                        BoxShadow(
-                                          color: Colors.black.withOpacity(0.2),
-                                          blurRadius: 10,
-                                          offset: const Offset(0, 4),
-                                        ),
-                                      ],
-                                    ),
-                                    child: const CircleAvatar(
-                                      radius: 50,
-                                      backgroundColor: Colors.white,
-                                      child: Icon(
-                                        Icons.person,
-                                        size: 60,
-                                        color: Color(0xFF0D47A1),
-                                      ),
-                                    ),
+                            ],
+                            const SizedBox(height: AppSpacing.xl),
+                            // FilledButton temático: AppButton desborda en anchos ~320px
+                            // (Row intrínseco). Se reporta para posible ajuste compartido.
+                            SizedBox(
+                              width: double.infinity,
+                              child: FilledButton(
+                                onPressed: _abrirCambiarContrasena,
+                                child: const Text(
+                                  'Cambiar Contraseña',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontFamily: AppTypography.fontDisplay,
+                                    fontWeight: FontWeight.w600,
                                   ),
-                                  const SizedBox(height: 16),
-                                  // Nombre completo
-                                  Text(
-                                    _perfil!.nombreCompleto,
-                                    style: const TextStyle(
-                                      fontSize: 24,
-                                      fontWeight: FontWeight.bold,
-                                      color: Colors.white,
-                                    ),
-                                    textAlign: TextAlign.center,
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                  const SizedBox(height: 8),
-                                  // Correo
-                                  Row(
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    children: [
-                                      const Icon(
-                                        Icons.email_outlined,
-                                        size: 16,
-                                        color: Colors.white70,
-                                      ),
-                                      const SizedBox(width: 6),
-                                      Flexible(
-                                        child: Text(
-                                          _perfil!.correo,
-                                          style: TextStyle(
-                                            fontSize: 14,
-                                            color: Colors.white.withOpacity(0.9),
-                                          ),
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 8),
-                                  // Teléfono
-                                  Row(
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    children: [
-                                      const Icon(
-                                        Icons.phone_outlined,
-                                        size: 16,
-                                        color: Colors.white70,
-                                      ),
-                                      const SizedBox(width: 6),
-                                      Flexible(
-                                        child: Text(
-                                          (_perfil!.telefono ?? '').trim(),
-                                          style: TextStyle(
-                                            fontSize: 14,
-                                            color: Colors.white.withOpacity(0.9),
-                                          ),
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 20),
-                                ],
+                                ),
                               ),
                             ),
-
-                            // Información del usuario
-                            Padding(
-                              padding: const EdgeInsets.all(16),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  // Título de sección
-                                  Text(
-                                    'Información Personal',
-                                    style: TextStyle(
-                                      fontSize: 18,
-                                      fontWeight: FontWeight.bold,
-                                      color: isDarkMode ? Colors.white : Colors.grey[800],
-                                    ),
-                                  ),
-                                  const SizedBox(height: 16),
-
-                                  // Código de Trabajador
-                                  if (_perfil!.codigoTrabajadorExterno != null &&
-                                      _perfil!.codigoTrabajadorExterno!.isNotEmpty)
-                                    _buildInfoCard(
-                                      icon: Icons.badge_outlined,
-                                      label: 'Código de Trabajador',
-                                      value: _perfil!.codigoTrabajadorExterno!,
-                                      isDarkMode: isDarkMode,
-                                    ),
-
-                                  // Teléfono
-                                  _buildInfoCard(
-                                    icon: Icons.phone_outlined,
-                                    label: 'Teléfono',
-                                    value: (_perfil!.telefono ?? '').trim(),
-                                    isDarkMode: isDarkMode,
-                                  ),
-
-                                  // Nombre de Usuario
-                                  _buildInfoCard(
-                                    icon: Icons.account_circle_outlined,
-                                    label: 'Nombre de Usuario',
-                                    value: _perfil!.nombreUsuario,
-                                    isDarkMode: isDarkMode,
-                                  ),
-
-                                  // Tipo de Trabajador
-                                  if (_perfil!.tipoTrabajador != null &&
-                                      _perfil!.tipoTrabajador!.isNotEmpty)
-                                    _buildInfoCard(
-                                      icon: Icons.work_outline,
-                                      label: 'Tipo de Trabajador',
-                                      value: _perfil!.tipoTrabajador!,
-                                      isDarkMode: isDarkMode,
-                                    ),
-
-                                  // Área
-                                  if (_perfil!.area != null && _perfil!.area!.isNotEmpty)
-                                    _buildInfoCard(
-                                      icon: Icons.business_outlined,
-                                      label: 'Área',
-                                      value: _perfil!.area!,
-                                      isDarkMode: isDarkMode,
-                                    ),
-
-                                  // Cargo
-                                  if (_perfil!.cargo != null && _perfil!.cargo!.isNotEmpty)
-                                    _buildInfoCard(
-                                      icon: Icons.work_outline,
-                                      label: 'Cargo',
-                                      value: _perfil!.cargo!,
-                                      isDarkMode: isDarkMode,
-                                    ),
-
-                                  // Descripción
-                                  if (_perfil!.descripcionUsuario != null &&
-                                      _perfil!.descripcionUsuario!.isNotEmpty)
-                                    _buildInfoCard(
-                                      icon: Icons.description_outlined,
-                                      label: 'Descripción',
-                                      value: _perfil!.descripcionUsuario!,
-                                      isDarkMode: isDarkMode,
-                                    ),
-
-                                  // Estado
-                                  _buildInfoCard(
-                                    icon: _perfil!.esActivo
-                                        ? Icons.check_circle_outline
-                                        : Icons.cancel_outlined,
-                                    label: 'Estado',
-                                    value: _perfil!.esActivo ? 'Activo' : 'Inactivo',
-                                    isDarkMode: isDarkMode,
-                                    valueColor: _perfil!.esActivo ? Colors.green : Colors.red,
-                                  ),
-
-                                  const SizedBox(height: 24),
-
-                                  // Botón para cambiar contraseña
-                                  SizedBox(
-                                    width: double.infinity,
-                                    child: ElevatedButton.icon(
-                                      onPressed: () async {
-                                        final resultado = await Navigator.push(
-                                          context,
-                                          MaterialPageRoute(
-                                            builder: (context) => const CambiarContrasenaScreen(),
-                                          ),
-                                        );
-                                        if (resultado == true && mounted) {
-                                          ScaffoldMessenger.of(context).showSnackBar(
-                                            const SnackBar(
-                                              content: Text('Contraseña cambiada exitosamente'),
-                                              backgroundColor: Colors.green,
-                                            ),
-                                          );
-                                        }
-                                      },
-                                      icon: const Icon(Icons.lock_outline),
-                                      label: const Text('Cambiar Contraseña'),
-                                      style: ElevatedButton.styleFrom(
-                                        backgroundColor: Theme.of(context).primaryColor,
-                                        foregroundColor: Colors.white,
-                                        padding: const EdgeInsets.symmetric(vertical: 16),
-                                        shape: RoundedRectangleBorder(
-                                          borderRadius: BorderRadius.circular(12),
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
+                            const SizedBox(height: AppSpacing.lg),
                           ],
                         ),
                       ),
@@ -348,39 +253,204 @@ class _PerfilUsuarioScreenState extends State<PerfilUsuarioScreen> {
     );
   }
 
-  Widget _buildInfoCard({
-    required IconData icon,
-    required String label,
-    required String value,
-    required bool isDarkMode,
-    Color? valueColor,
-  }) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: isDarkMode ? Colors.grey[800] : Colors.white,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: isDarkMode ? Colors.grey[700]! : Colors.grey[300]!,
+  bool _hasLaboralInfo(UserProfileModel p) {
+    return _nonEmpty(p.codigoTrabajadorExterno) != null ||
+        _nonEmpty(p.tipoTrabajador) != null ||
+        _nonEmpty(p.area) != null ||
+        _nonEmpty(p.cargo) != null ||
+        _nonEmpty(p.descripcionUsuario) != null;
+  }
+
+  List<Widget> _laboralTiles(UserProfileModel p, bool isDark) {
+    final items = <({IconData icon, String label, String value})>[
+      if (_nonEmpty(p.codigoTrabajadorExterno) != null)
+        (
+          icon: Icons.badge_outlined,
+          label: 'Código de trabajador',
+          value: _nonEmpty(p.codigoTrabajadorExterno)!,
         ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.05),
-            blurRadius: 4,
-            offset: const Offset(0, 2),
+      if (_nonEmpty(p.tipoTrabajador) != null)
+        (
+          icon: Icons.work_outline,
+          label: 'Tipo de trabajador',
+          value: _nonEmpty(p.tipoTrabajador)!,
+        ),
+      if (_nonEmpty(p.area) != null)
+        (
+          icon: Icons.business_outlined,
+          label: 'Área',
+          value: _nonEmpty(p.area)!,
+        ),
+      if (_nonEmpty(p.cargo) != null)
+        (
+          icon: Icons.apartment_outlined,
+          label: 'Cargo',
+          value: _nonEmpty(p.cargo)!,
+        ),
+      if (_nonEmpty(p.descripcionUsuario) != null)
+        (
+          icon: Icons.description_outlined,
+          label: 'Descripción',
+          value: _nonEmpty(p.descripcionUsuario)!,
+        ),
+    ];
+
+    final widgets = <Widget>[];
+    for (var i = 0; i < items.length; i++) {
+      if (i > 0) widgets.add(const Divider(height: 1));
+      widgets.add(
+        _InfoTile(
+          icon: items[i].icon,
+          label: items[i].label,
+          value: items[i].value,
+          isDark: isDark,
+        ),
+      );
+    }
+    return widgets;
+  }
+}
+
+class _ProfileAccountHeader extends StatelessWidget {
+  const _ProfileAccountHeader({
+    required this.initials,
+    required this.name,
+    required this.email,
+    required this.isActive,
+    required this.isDark,
+    this.phone,
+  });
+
+  final String initials;
+  final String name;
+  final String email;
+  final String? phone;
+  final bool isActive;
+  final bool isDark;
+
+  @override
+  Widget build(BuildContext context) {
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Center(
+            child: Container(
+            width: 80,
+            height: 80,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: AppColors.primary.withValues(alpha: isDark ? 0.28 : 0.14),
+              border: Border.all(color: AppColors.primary, width: 2.5),
+            ),
+            alignment: Alignment.center,
+            child: Text(
+              initials,
+              style: const TextStyle(
+                fontFamily: AppTypography.fontDisplay,
+                fontWeight: FontWeight.w700,
+                fontSize: 28,
+                color: AppColors.primary,
+              ),
+            ),
+          ),
+          ),
+          const SizedBox(height: AppSpacing.md),
+          Text(
+            name,
+            textAlign: TextAlign.center,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontFamily: AppTypography.fontDisplay,
+              fontWeight: FontWeight.w700,
+              fontSize: 20,
+              color: isDark
+                  ? AppColors.textPrimaryDark
+                  : AppColors.textPrimaryLight,
+            ),
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            email,
+            textAlign: TextAlign.center,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontFamily: AppTypography.fontBody,
+              fontSize: 13,
+              color: isDark
+                  ? AppColors.textSecondaryDark
+                  : AppColors.textSecondaryLight,
+            ),
+          ),
+          if (phone != null) ...[
+            const SizedBox(height: AppSpacing.xs),
+            Text(
+              phone!,
+              textAlign: TextAlign.center,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontFamily: AppTypography.fontBody,
+                fontSize: 13,
+                color: isDark
+                    ? AppColors.textSecondaryDark
+                    : AppColors.textSecondaryLight,
+              ),
+            ),
+          ],
+          const SizedBox(height: AppSpacing.md),
+          Center(
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              decoration: BoxDecoration(
+                color: (isActive ? AppColors.success : AppColors.error)
+                    .withValues(alpha: isDark ? 0.22 : 0.12),
+                borderRadius: AppRadius.pillAll,
+              ),
+              child: Text(
+                isActive ? 'Activo' : 'Inactivo',
+                style: TextStyle(
+                  fontFamily: AppTypography.fontDisplay,
+                  fontWeight: FontWeight.w600,
+                  fontSize: 13,
+                  color: isActive ? AppColors.success : AppColors.error,
+                ),
+              ),
+            ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _InfoTile extends StatelessWidget {
+  const _InfoTile({
+    required this.icon,
+    required this.label,
+    required this.value,
+    required this.isDark,
+  });
+
+  final IconData icon;
+  final String label;
+  final String value;
+  final bool isDark;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.md,
+        vertical: AppSpacing.md,
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(
-            icon,
-            color: Theme.of(context).primaryColor,
-            size: 24,
-          ),
-          const SizedBox(width: 16),
+          Icon(icon, color: AppColors.primary, size: 22),
+          const SizedBox(width: AppSpacing.md),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -388,22 +458,26 @@ class _PerfilUsuarioScreenState extends State<PerfilUsuarioScreen> {
                 Text(
                   label,
                   style: TextStyle(
+                    fontFamily: AppTypography.fontBody,
                     fontSize: 12,
-                    color: isDarkMode ? Colors.grey[400] : Colors.grey[600],
-                    fontWeight: FontWeight.w500,
+                    color: isDark
+                        ? AppColors.textSecondaryDark
+                        : AppColors.textSecondaryLight,
                   ),
                 ),
                 const SizedBox(height: 4),
                 Text(
                   value,
-                  style: TextStyle(
-                    fontSize: 16,
-                    color: valueColor ??
-                        (isDarkMode ? Colors.white : Colors.grey[900]),
-                    fontWeight: FontWeight.w600,
-                  ),
                   maxLines: 3,
                   overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontFamily: AppTypography.fontDisplay,
+                    fontWeight: FontWeight.w600,
+                    fontSize: 15,
+                    color: isDark
+                        ? AppColors.textPrimaryDark
+                        : AppColors.textPrimaryLight,
+                  ),
                 ),
               ],
             ),
