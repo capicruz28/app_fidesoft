@@ -8,6 +8,12 @@ import 'package:flutter_pdfview/flutter_pdfview.dart';
 import 'package:path_provider/path_provider.dart'; // PAQUETE REQUERIDO: path_provider
 import 'package:share_plus/share_plus.dart';         // PAQUETE REQUERIDO: share_plus
 
+import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_spacing.dart';
+import '../../../core/theme/app_typography.dart';
+import '../../../core/widgets/app_error_banner.dart';
+import '../../../core/widgets/app_loading.dart';
+
 class PdfViewerScreen extends StatefulWidget {
   final String base64Pdf;
   final String title;
@@ -17,7 +23,7 @@ class PdfViewerScreen extends StatefulWidget {
     super.key,
     required this.base64Pdf,
     required this.title,
-    this.primaryColor = const Color(0xFF0D47A1),
+    this.primaryColor = AppColors.primary,
   });
 
   @override
@@ -27,6 +33,7 @@ class PdfViewerScreen extends StatefulWidget {
 class _PdfViewerScreenState extends State<PdfViewerScreen> {
   late Future<PdfControllerPinch> _pdfControllerFuture;
   late Uint8List _pdfBytes; // Almacenamos los bytes decodificados aquí
+  bool _hasDecodedPdf = false;
   bool _isSavingOrSharing = false;
   Future<String>? _iosPdfPathFuture;
 
@@ -47,6 +54,7 @@ class _PdfViewerScreenState extends State<PdfViewerScreen> {
       
       // Decodificar Base64 a bytes y guardarlos en el estado
       _pdfBytes = base64Decode(widget.base64Pdf);
+      _hasDecodedPdf = _pdfBytes.isNotEmpty;
       
       if (_pdfBytes.isEmpty) {
         throw Exception("Los datos decodificados están vacíos.");
@@ -113,7 +121,7 @@ class _PdfViewerScreenState extends State<PdfViewerScreen> {
   // --- Lógica de Guardar y Compartir ---
 
   Future<void> _savePdfToDevice() async {
-    if (_isSavingOrSharing || _pdfBytes.isEmpty) return;
+    if (_isSavingOrSharing || !_hasDecodedPdf || _pdfBytes.isEmpty) return;
 
     setState(() => _isSavingOrSharing = true);
     try {
@@ -132,7 +140,7 @@ class _PdfViewerScreenState extends State<PdfViewerScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('Documento guardado temporalmente en: ${file.path}'),
-          backgroundColor: Colors.green,
+          backgroundColor: AppColors.success,
         ),
       );
       // Nota: Para guardado permanente visible por el usuario (Galería/Descargas),
@@ -143,7 +151,7 @@ class _PdfViewerScreenState extends State<PdfViewerScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('Error al guardar: ${e.toString()}'),
-          backgroundColor: Colors.red,
+          backgroundColor: AppColors.error,
         ),
       );
     } finally {
@@ -152,7 +160,7 @@ class _PdfViewerScreenState extends State<PdfViewerScreen> {
   }
 
   Future<void> _sharePdf() async {
-    if (_isSavingOrSharing || _pdfBytes.isEmpty) return;
+    if (_isSavingOrSharing || !_hasDecodedPdf || _pdfBytes.isEmpty) return;
     
     setState(() => _isSavingOrSharing = true);
     try {
@@ -174,7 +182,7 @@ class _PdfViewerScreenState extends State<PdfViewerScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('Error al compartir: ${e.toString()}'),
-          backgroundColor: Colors.red,
+          backgroundColor: AppColors.error,
         ),
       );
     } finally {
@@ -186,52 +194,36 @@ class _PdfViewerScreenState extends State<PdfViewerScreen> {
   // --- Widgets Auxiliares ---
 
   Widget _buildErrorWidget(Color color, String errorMessage) {
+    final detail = errorMessage.contains('Exception:')
+        ? errorMessage.split('Exception: ')[1].trim()
+        : errorMessage;
     return Center(
-      child: Container(
-        padding: const EdgeInsets.all(24),
-        margin: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: Colors.red.shade50,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: Colors.red.shade200, width: 1.5),
-        ),
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.lg),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.error_outline, color: Colors.red.shade600, size: 48),
-            const SizedBox(height: 16),
             Text(
               'No se pudo cargar el documento',
               style: TextStyle(
-                color: Colors.red.shade800,
-                fontWeight: FontWeight.bold,
+                fontFamily: AppTypography.fontDisplay,
+                fontWeight: FontWeight.w700,
                 fontSize: 16,
+                color: color,
               ),
               textAlign: TextAlign.center,
             ),
-            const SizedBox(height: 12),
-            Text(
-              errorMessage.contains('Exception:') ? errorMessage.split('Exception: ')[1].trim() : errorMessage,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                color: Colors.red.shade700,
-                fontSize: 13,
-              ),
-            ),
-            const SizedBox(height: 16),
-            ElevatedButton.icon(
-              onPressed: () {
+            const SizedBox(height: AppSpacing.md),
+            AppErrorBanner(
+              message: detail,
+              onRetry: () {
                 setState(() {
-                  // Reiniciar el Future para reintentar la carga
                   _pdfControllerFuture = _initializePdfController();
+                  if (Platform.isIOS) {
+                    _iosPdfPathFuture = _initializeIosPdfPath();
+                  }
                 });
               },
-              icon: const Icon(Icons.refresh, size: 18),
-              label: const Text('Reintentar'),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: color,
-                foregroundColor: Colors.white,
-              ),
             ),
           ],
         ),
@@ -240,26 +232,7 @@ class _PdfViewerScreenState extends State<PdfViewerScreen> {
   }
 
   Widget _buildLoadingWidget(Color color) {
-    return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          CircularProgressIndicator(
-            color: color,
-            strokeWidth: 3,
-          ),
-          const SizedBox(height: 16),
-          Text(
-            'Cargando documento...',
-            style: TextStyle(
-              color: color,
-              fontSize: 16,
-              fontWeight: FontWeight.w500,
-            ),
-          ),
-        ],
-      ),
-    );
+    return const AppLoading(message: 'Cargando documento...');
   }
 
   Widget _buildPdfViewer(PdfControllerPinch controller) {
@@ -296,7 +269,7 @@ class _PdfViewerScreenState extends State<PdfViewerScreen> {
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
                 content: Text('Error al mostrar PDF: $error'),
-                backgroundColor: Colors.red,
+                backgroundColor: AppColors.error,
               ),
             );
           },
@@ -305,7 +278,7 @@ class _PdfViewerScreenState extends State<PdfViewerScreen> {
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
                 content: Text('Error en página $page: $error'),
-                backgroundColor: Colors.red,
+                backgroundColor: AppColors.error,
               ),
             );
           },
@@ -332,26 +305,33 @@ class _PdfViewerScreenState extends State<PdfViewerScreen> {
         : SystemUiOverlayStyle.dark.copyWith(statusBarColor: color);
 
     return Scaffold(
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(
-        title: Text(widget.title),
-        backgroundColor: color, // Aplica el primaryColor al fondo de la AppBar
-        foregroundColor: appBarContentColor, // AHORA DINÁMICO: Asegura contraste
+        title: Text(
+          widget.title,
+          style: TextStyle(
+            fontFamily: AppTypography.fontDisplay,
+            fontWeight: FontWeight.w600,
+            color: appBarContentColor,
+          ),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+        backgroundColor: color,
+        foregroundColor: appBarContentColor,
         elevation: 0,
-        systemOverlayStyle: systemStyle, // Aplica el estilo del sistema para la consistencia
+        systemOverlayStyle: systemStyle,
         actions: [
-          // Botón de Compartir
           IconButton(
-            icon: const Icon(Icons.share),
-            onPressed: _pdfBytes.isEmpty ? null : _sharePdf,
+            icon: const Icon(Icons.ios_share_rounded),
+            onPressed: !_hasDecodedPdf ? null : _sharePdf,
             tooltip: 'Compartir Documento',
           ),
-          // Botón de Descargar
           IconButton(
-            icon: const Icon(Icons.download),
-            onPressed: _pdfBytes.isEmpty ? null : _savePdfToDevice,
+            icon: const Icon(Icons.download_rounded),
+            onPressed: !_hasDecodedPdf ? null : _savePdfToDevice,
             tooltip: 'Guardar Documento',
           ),
-          // Indicador de actividad
           if (_isSavingOrSharing)
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 8.0),
@@ -360,7 +340,7 @@ class _PdfViewerScreenState extends State<PdfViewerScreen> {
                   width: 20,
                   height: 20,
                   child: CircularProgressIndicator(
-                    color: Colors.white,
+                    color: appBarContentColor,
                     strokeWidth: 2,
                   ),
                 ),

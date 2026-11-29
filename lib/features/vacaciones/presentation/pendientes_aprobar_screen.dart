@@ -2,7 +2,17 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:intl/intl.dart';
+import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/app_radius.dart';
+import '../../../../core/theme/app_spacing.dart';
+import '../../../../core/theme/app_typography.dart';
 import '../../../../core/theme/module_theme.dart';
+import '../../../../core/widgets/app_button.dart';
+import '../../../../core/widgets/app_card.dart';
+import '../../../../core/widgets/app_empty_state.dart';
+import '../../../../core/widgets/app_error_banner.dart';
+import '../../../../core/widgets/app_loading.dart';
+import '../../../../core/widgets/app_status_tag.dart';
 import '../../../../data/services/vacaciones_permisos_service.dart';
 import '../../../../data/services/auth_service.dart';
 import '../../../../data/models/solicitud_model.dart';
@@ -117,7 +127,7 @@ class _PendientesAprobarScreenState extends State<PendientesAprobarScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Solicitud aprobada exitosamente'),
-          backgroundColor: Colors.green,
+          backgroundColor: AppColors.success,
         ),
       );
     }
@@ -137,7 +147,7 @@ class _PendientesAprobarScreenState extends State<PendientesAprobarScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Solicitud rechazada'),
-          backgroundColor: Colors.orange,
+          backgroundColor: AppColors.warning,
         ),
       );
     }
@@ -154,111 +164,121 @@ class _PendientesAprobarScreenState extends State<PendientesAprobarScreen> {
       context,
       fallback: ModuleTheme.primaryForTipo(widget.tipoFiltro ?? 'V'),
     );
+    final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Scaffold(
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(
-        title: const Text('Pendientes de Aprobar'),
+        title: const Text(
+          'Pendientes de Aprobar',
+          style: TextStyle(
+            fontFamily: AppTypography.fontDisplay,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
         backgroundColor: primaryColor,
         foregroundColor: Colors.white,
+        elevation: 0,
         actions: [
           IconButton(
-            icon: const Icon(Icons.refresh),
+            icon: const Icon(Icons.refresh_rounded),
             onPressed: _cargarSolicitudes,
           ),
         ],
       ),
       body: Column(
         children: [
-          // Filtros
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            color: Colors.grey[100],
-            child: Row(
-              children: [
-                const Text('Filtrar: '),
-                const SizedBox(width: 8),
-                ChoiceChip(
-                  label: const Text('Todos'),
-                  selected: _filtroTipo == 'T',
-                  onSelected: (selected) {
-                    if (selected) {
-                      setState(() => _filtroTipo = 'T');
-                    }
-                  },
-                ),
-                const SizedBox(width: 8),
-                ChoiceChip(
-                  label: const Text('Vacaciones'),
-                  selected: _filtroTipo == 'V',
-                  onSelected: (selected) {
-                    if (selected) {
-                      setState(() => _filtroTipo = 'V');
-                    }
-                  },
-                ),
-                const SizedBox(width: 8),
-                ChoiceChip(
-                  label: const Text('Permisos'),
-                  selected: _filtroTipo == 'P',
-                  onSelected: (selected) {
-                    if (selected) {
-                      setState(() => _filtroTipo = 'P');
-                    }
-                  },
-                ),
-              ],
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.screenHorizontal,
+              vertical: AppSpacing.sm,
+            ),
+            color: isDark ? AppColors.surfaceMutedDark : AppColors.surfaceMutedLight,
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  Text(
+                    'Filtrar:',
+                    style: TextStyle(
+                      fontFamily: AppTypography.fontDisplay,
+                      fontWeight: FontWeight.w600,
+                      color: isDark
+                          ? AppColors.textPrimaryDark
+                          : AppColors.textPrimaryLight,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  ChoiceChip(
+                    label: const Text('Todos'),
+                    selected: _filtroTipo == 'T',
+                    onSelected: (selected) {
+                      if (selected) {
+                        setState(() => _filtroTipo = 'T');
+                      }
+                    },
+                  ),
+                  const SizedBox(width: 8),
+                  ChoiceChip(
+                    label: const Text('Vacaciones'),
+                    selected: _filtroTipo == 'V',
+                    onSelected: (selected) {
+                      if (selected) {
+                        setState(() => _filtroTipo = 'V');
+                      }
+                    },
+                  ),
+                  const SizedBox(width: 8),
+                  ChoiceChip(
+                    label: const Text('Permisos'),
+                    selected: _filtroTipo == 'P',
+                    onSelected: (selected) {
+                      if (selected) {
+                        setState(() => _filtroTipo = 'P');
+                      }
+                    },
+                  ),
+                ],
+              ),
             ),
           ),
-
-          // Lista
           Expanded(
             child: _isLoading
-                ? const Center(child: CircularProgressIndicator())
+                ? const AppLoading(message: 'Cargando pendientes...')
                 : _error.isNotEmpty
                     ? Center(
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(Icons.error_outline, size: 64, color: Colors.red[300]),
-                            const SizedBox(height: 16),
-                            Text(
-                              _error,
-                              style: TextStyle(color: Colors.red[700]),
-                              textAlign: TextAlign.center,
-                            ),
-                            const SizedBox(height: 16),
-                            ElevatedButton(
-                              onPressed: _cargarSolicitudes,
-                              child: const Text('Reintentar'),
-                            ),
-                          ],
+                        child: Padding(
+                          padding: const EdgeInsets.all(AppSpacing.lg),
+                          child: AppErrorBanner(
+                            message: _error,
+                            onRetry: _cargarSolicitudes,
+                          ),
                         ),
                       )
                     : _solicitudesFiltradas.isEmpty
-                        ? Center(
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Icon(Icons.inbox, size: 64, color: Colors.grey[400]),
-                                const SizedBox(height: 16),
-                                Text(
-                                  'No hay solicitudes pendientes',
-                                  style: TextStyle(
-                                    fontSize: 18,
-                                    color: Colors.grey[600],
-                                  ),
-                                ),
-                              ],
-                            ),
+                        ? const AppEmptyState(
+                            icon: Icons.inbox_outlined,
+                            title: 'Sin pendientes',
+                            message: 'No hay solicitudes pendientes',
                           )
                         : RefreshIndicator(
                             onRefresh: _cargarSolicitudes,
-                            child: ListView.builder(
-                              padding: const EdgeInsets.all(8),
+                            child: ListView.separated(
+                              padding: const EdgeInsets.all(
+                                AppSpacing.screenHorizontal,
+                              ),
                               itemCount: _solicitudesFiltradas.length,
+                              separatorBuilder: (_, __) =>
+                                  const SizedBox(height: AppSpacing.sm),
                               itemBuilder: (context, index) {
-                                final solicitud = _solicitudesFiltradas[index];
-                                return _buildSolicitudCard(solicitud, primaryColor);
+                                final solicitud =
+                                    _solicitudesFiltradas[index];
+                                return _buildSolicitudCard(
+                                  solicitud,
+                                  primaryColor,
+                                  isDark,
+                                );
                               },
                             ),
                           ),
@@ -268,189 +288,209 @@ class _PendientesAprobarScreenState extends State<PendientesAprobarScreen> {
     );
   }
 
-  Widget _buildSolicitudCard(SolicitudModel solicitud, Color primaryColor) {
-    // Encontrar el nivel pendiente
+  Widget _buildSolicitudCard(
+    SolicitudModel solicitud,
+    Color primaryColor,
+    bool isDark,
+  ) {
     final aprobacionPendiente = solicitud.aprobaciones
         ?.where((a) => a.estaPendiente)
         .firstOrNull;
 
-    return Card(
-      margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      elevation: 2,
-      child: InkWell(
-        onTap: () async {
-          final resultado = await Navigator.push(
-            context,
-            MaterialPageRoute(
-              builder: (context) => DetalleSolicitudScreen(
-                solicitud: solicitud,
-                primaryColor: primaryColor,
-              ),
+    return AppCard(
+      onTap: () async {
+        final resultado = await Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (context) => DetalleSolicitudScreen(
+              solicitud: solicitud,
+              primaryColor: primaryColor,
             ),
-          );
-          if (resultado == true) {
-            _cargarSolicitudes();
-          }
-        },
-        child: Padding(
-          padding: const EdgeInsets.all(16.0),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          ),
+        );
+        if (resultado == true) {
+          _cargarSolicitudes();
+        }
+      },
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
             children: [
-              // Header
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Row(
-                    children: [
-                      Icon(
-                        solicitud.tipoSolicitud == 'V'
-                            ? Icons.beach_access
-                            : Icons.event_available,
-                        color: primaryColor,
-                        size: 20,
-                      ),
-                      const SizedBox(width: 8),
-                      Text(
+              Expanded(
+                child: Row(
+                  children: [
+                    Icon(
+                      solicitud.tipoSolicitud == 'V'
+                          ? Icons.beach_access_rounded
+                          : Icons.event_available_rounded,
+                      color: primaryColor,
+                      size: 20,
+                    ),
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Text(
                         solicitud.tipoSolicitudTexto,
-                        style: const TextStyle(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 16,
-                        ),
-                      ),
-                      if (solicitud.nombrePermiso != null) ...[
-                        const SizedBox(width: 8),
-                        Text(
-                          '- ${solicitud.nombrePermiso}',
-                          style: TextStyle(color: Colors.grey[600], fontSize: 14),
-                        ),
-                      ],
-                    ],
-                  ),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                    decoration: BoxDecoration(
-                      color: Colors.orange.withOpacity(0.2),
-                      borderRadius: BorderRadius.circular(20),
-                      border: Border.all(color: Colors.orange, width: 1),
-                    ),
-                    child: const Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(Icons.pending, size: 16, color: Colors.orange),
-                        SizedBox(width: 4),
-                        Text(
-                          'Pendiente',
-                          style: TextStyle(
-                            color: Colors.orange,
-                            fontWeight: FontWeight.bold,
-                            fontSize: 12,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-
-              // Información del trabajador: codigo - nombres y apellidos
-              Row(
-                children: [
-                  Icon(Icons.person, size: 16, color: Colors.grey[600]),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      (solicitud.nombreTrabajador != null &&
-                              solicitud.nombreTrabajador!.trim().isNotEmpty)
-                          ? '${solicitud.codigoTrabajador} - ${solicitud.nombreTrabajador!.trim()}'
-                          : solicitud.codigoTrabajador,
-                      style: TextStyle(color: Colors.grey[700]),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-
-              // Fechas
-              Row(
-                children: [
-                  Icon(Icons.calendar_today, size: 16, color: Colors.grey[600]),
-                  const SizedBox(width: 8),
-                  Text(
-                    '${DateFormat('dd/MM/yyyy', 'es').format(solicitud.fechaInicio)} - ${DateFormat('dd/MM/yyyy', 'es').format(solicitud.fechaFin)}',
-                    style: TextStyle(color: Colors.grey[700]),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-
-              // Días
-              Row(
-                children: [
-                  Icon(Icons.calculate, size: 16, color: Colors.grey[600]),
-                  const SizedBox(width: 8),
-                  Text(
-                    '${solicitud.diasSolicitados?.toStringAsFixed(1) ?? '0'} días',
-                    style: TextStyle(color: Colors.grey[700]),
-                  ),
-                ],
-              ),
-
-              // Nivel de aprobación pendiente
-              if (aprobacionPendiente != null) ...[
-                const SizedBox(height: 12),
-                Container(
-                  padding: const EdgeInsets.all(8),
-                  decoration: BoxDecoration(
-                    color: Colors.blue.shade50,
-                    borderRadius: BorderRadius.circular(4),
-                  ),
-                  child: Row(
-                    children: [
-                      Icon(Icons.info_outline, size: 16, color: Colors.blue[700]),
-                      const SizedBox(width: 8),
-                      Text(
-                        'Pendiente de aprobación - Nivel ${aprobacionPendiente.nivel}',
                         style: TextStyle(
-                          color: Colors.blue[700],
-                          fontWeight: FontWeight.w500,
-                          fontSize: 12,
+                          fontFamily: AppTypography.fontDisplay,
+                          fontWeight: FontWeight.w700,
+                          fontSize: 15,
+                          color: isDark
+                              ? AppColors.textPrimaryDark
+                              : AppColors.textPrimaryLight,
+                        ),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    if (solicitud.nombrePermiso != null) ...[
+                      const SizedBox(width: 8),
+                      Flexible(
+                        child: Text(
+                          '- ${solicitud.nombrePermiso}',
+                          style: TextStyle(
+                            fontFamily: AppTypography.fontBody,
+                            color: isDark
+                                ? AppColors.textSecondaryDark
+                                : AppColors.textSecondaryLight,
+                            fontSize: 13,
+                          ),
+                          overflow: TextOverflow.ellipsis,
                         ),
                       ),
                     ],
+                  ],
+                ),
+              ),
+              const AppStatusTag(label: 'Pendiente', estado: 'P'),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          Row(
+            children: [
+              Icon(
+                Icons.person,
+                size: 16,
+                color: isDark
+                    ? AppColors.textSecondaryDark
+                    : AppColors.textSecondaryLight,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  (solicitud.nombreTrabajador != null &&
+                          solicitud.nombreTrabajador!.trim().isNotEmpty)
+                      ? '${solicitud.codigoTrabajador} - ${solicitud.nombreTrabajador!.trim()}'
+                      : solicitud.codigoTrabajador,
+                  style: TextStyle(
+                    fontFamily: AppTypography.fontBody,
+                    color: isDark
+                        ? AppColors.textSecondaryDark
+                        : AppColors.textSecondaryLight,
                   ),
                 ),
-              ],
-
-              // Botones de acción
-              const SizedBox(height: 12),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  TextButton.icon(
-                    onPressed: () => _mostrarDialogoRechazar(solicitud),
-                    icon: const Icon(Icons.cancel, size: 18),
-                    label: const Text('Rechazar'),
-                    style: TextButton.styleFrom(
-                      foregroundColor: Colors.red,
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  ElevatedButton.icon(
-                    onPressed: () => _mostrarDialogoAprobar(solicitud),
-                    icon: const Icon(Icons.check_circle, size: 18),
-                    label: const Text('Aprobar'),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.green,
-                      foregroundColor: Colors.white,
-                    ),
-                  ),
-                ],
               ),
             ],
           ),
-        ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Icon(
+                Icons.calendar_today,
+                size: 16,
+                color: isDark
+                    ? AppColors.textSecondaryDark
+                    : AppColors.textSecondaryLight,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  '${DateFormat('dd/MM/yyyy', 'es').format(solicitud.fechaInicio)} - ${DateFormat('dd/MM/yyyy', 'es').format(solicitud.fechaFin)}',
+                  style: TextStyle(
+                    fontFamily: AppTypography.fontBody,
+                    color: isDark
+                        ? AppColors.textSecondaryDark
+                        : AppColors.textSecondaryLight,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Icon(
+                Icons.calculate,
+                size: 16,
+                color: isDark
+                    ? AppColors.textSecondaryDark
+                    : AppColors.textSecondaryLight,
+              ),
+              const SizedBox(width: 8),
+              Text(
+                '${solicitud.diasSolicitados?.toStringAsFixed(1) ?? '0'} días',
+                style: TextStyle(
+                  fontFamily: AppTypography.fontBody,
+                  color: isDark
+                      ? AppColors.textSecondaryDark
+                      : AppColors.textSecondaryLight,
+                ),
+              ),
+            ],
+          ),
+          if (aprobacionPendiente != null) ...[
+            const SizedBox(height: AppSpacing.sm),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: isDark
+                    ? AppColors.info.withValues(alpha: 0.18)
+                    : AppColors.infoSoft,
+                borderRadius: AppRadius.smAll,
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.info_outline, size: 16, color: AppColors.info),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Pendiente de aprobación - Nivel ${aprobacionPendiente.nivel}',
+                      style: const TextStyle(
+                        fontFamily: AppTypography.fontBody,
+                        color: AppColors.info,
+                        fontWeight: FontWeight.w600,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+          const SizedBox(height: AppSpacing.md),
+          Row(
+            children: [
+              Expanded(
+                child: AppButton(
+                  label: 'Rechazar',
+                  icon: Icons.cancel_outlined,
+                  variant: AppButtonVariant.danger,
+                  expand: true,
+                  onPressed: () => _mostrarDialogoRechazar(solicitud),
+                ),
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(
+                child: AppButton(
+                  label: 'Aprobar',
+                  icon: Icons.check_circle_outline,
+                  expand: true,
+                  onPressed: () => _mostrarDialogoAprobar(solicitud),
+                ),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }

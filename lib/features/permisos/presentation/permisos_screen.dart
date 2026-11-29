@@ -2,7 +2,11 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../../core/providers/user_provider.dart';
+import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_spacing.dart';
+import '../../../core/theme/app_typography.dart';
 import '../../../core/theme/module_theme.dart';
+import '../../../core/widgets/app_submodule_tile.dart';
 import '../../../data/services/vacaciones_permisos_service.dart';
 
 class PermisosScreen extends StatefulWidget {
@@ -42,173 +46,127 @@ class _PermisosScreenState extends State<PermisosScreen> {
 
   @override
   Widget build(BuildContext context) {
-    // 1. Recibir los argumentos pasados por la ruta (color y título)
-    final args = ModalRoute.of(context)!.settings.arguments as Map<String, dynamic>;
+    final args =
+        ModalRoute.of(context)!.settings.arguments as Map<String, dynamic>;
     
     final String moduleTitle = args['title'] as String;
     final Color primaryColor = args['primaryColor'] as Color;
-    const Color appBarForeground = Colors.white; 
-    
-    // Calculamos un color de acento contrastante para el cuerpo
-    final Color accentColor = Color.lerp(primaryColor, Colors.black, 0.45)!;
-
 
     return Scaffold(
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(
-        title: Text(moduleTitle),
-        backgroundColor: primaryColor, // COLOR DINÁMICO
-        foregroundColor: appBarForeground, 
-        iconTheme: const IconThemeData(color: appBarForeground), 
-        elevation: 4,
-        shadowColor: primaryColor.withOpacity(0.5),
+        title: Text(
+          moduleTitle,
+          style: const TextStyle(
+            fontFamily: AppTypography.fontDisplay,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        backgroundColor: primaryColor,
+        foregroundColor: Colors.white,
+        iconTheme: const IconThemeData(color: Colors.white),
+        elevation: 0,
       ),
       body: ListView(
-        padding: const EdgeInsets.all(16.0),
+        padding: const EdgeInsets.all(AppSpacing.screenHorizontal),
         children: <Widget>[
-          Padding(
-            padding: const EdgeInsets.only(bottom: 20.0),
-            child: Text(
-              'Gestión de $moduleTitle',
-              style: TextStyle(
-                fontSize: 24, 
-                fontWeight: FontWeight.bold,
-                color: accentColor,
-              ),
-            ),
+          Text(
+            'Gestión de $moduleTitle',
+            style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                  fontFamily: AppTypography.fontDisplay,
+                  fontWeight: FontWeight.w700,
+                ),
           ),
-
-          // Submódulo 1: Solicitar Permiso
-          _buildSubmoduleTile(
-            context,
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            'Selecciona una opción para continuar',
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  fontFamily: AppTypography.fontBody,
+                ),
+          ),
+          const SizedBox(height: AppSpacing.md),
+          AppSubmoduleTile(
             title: 'Solicitar Permiso',
             subtitle: 'Registra una nueva solicitud de ausencia o permiso.',
             icon: Icons.edit_calendar_rounded,
-            route: '/permisos/solicitar',
-            color: primaryColor,
-            accentColor: accentColor,
-            arguments: ModuleTheme.navigationArgs(
-              primaryColor: primaryColor,
-              title: 'Solicitar Permiso',
-            ),
+            accentColor: primaryColor,
+            onTap: () async {
+              await Navigator.pushNamed(
+                context,
+                '/permisos/solicitar',
+                arguments: ModuleTheme.navigationArgs(
+                  primaryColor: primaryColor,
+                  title: 'Solicitar Permiso',
+                ),
+              );
+              _cargarPendientes();
+            },
           ),
-          const SizedBox(height: 15),
-
-          // Submódulo 2: Mis Solicitudes
-          _buildSubmoduleTile(
-            context,
+          const SizedBox(height: AppSpacing.sm),
+          AppSubmoduleTile(
             title: 'Mis Solicitudes',
             subtitle: 'Consulta el estado y registro de todos tus permisos.',
             icon: Icons.list_alt_rounded,
-            route: '/permisos/reporte',
-            color: primaryColor,
-            accentColor: accentColor,
-            arguments: ModuleTheme.navigationArgs(
-              primaryColor: primaryColor,
-              title: 'Mis Permisos',
-            ),
+            accentColor: primaryColor,
+            onTap: () async {
+              await Navigator.pushNamed(
+                context,
+                '/permisos/reporte',
+                arguments: ModuleTheme.navigationArgs(
+                  primaryColor: primaryColor,
+                  title: 'Mis Permisos',
+                ),
+              );
+              _cargarPendientes();
+            },
           ),
-          const SizedBox(height: 15),
-
-          // Submódulo: Pendientes de Aprobar (solo para aprobadores)
           FutureBuilder<bool>(
-            future: Provider.of<UserProvider>(context, listen: false).esAprobador(),
+            future:
+                Provider.of<UserProvider>(context, listen: false).esAprobador(),
             builder: (context, snapshot) {
               if (snapshot.hasData && snapshot.data == true) {
-                return _buildSubmoduleTile(
-                  context,
-                  title: 'Pendientes de Aprobar',
-                  subtitle: 'Revisa y aprueba las solicitudes de permisos pendientes.',
-                  icon: Icons.pending_actions,
-                  route: '/permisos/pendientes-aprobar',
-                  color: primaryColor,
-                  accentColor: accentColor,
-                  badgeCount: _pendientesCount > 0 ? _pendientesCount : null,
-                  arguments: ModuleTheme.navigationArgs(
-                    primaryColor: primaryColor,
-                    title: 'Pendientes de Aprobar',
-                  ),
+                return Column(
+                  children: [
+                    const SizedBox(height: AppSpacing.sm),
+                    AppSubmoduleTile(
+                      title: 'Pendientes de Aprobar',
+                      subtitle:
+                          'Revisa y aprueba las solicitudes de permisos pendientes.',
+                      icon: Icons.pending_actions_rounded,
+                      accentColor: primaryColor,
+                      badgeCount:
+                          _pendientesCount > 0 ? _pendientesCount : null,
+                      onTap: () async {
+                        await Navigator.pushNamed(
+                          context,
+                          '/permisos/pendientes-aprobar',
+                          arguments: ModuleTheme.navigationArgs(
+                            primaryColor: primaryColor,
+                            title: 'Pendientes de Aprobar',
+                          ),
+                        );
+                        _cargarPendientes();
+                      },
+                    ),
+                  ],
                 );
               }
               return const SizedBox.shrink();
             },
           ),
-        ],
-      ),
-    );
-  }
-
-  // Helper para los Sub-módulos (Se mantiene igual que VacacionesScreen)
-  Widget _buildSubmoduleTile(BuildContext context, {
-    required String title, 
-    required String subtitle, 
-    required IconData icon, 
-    required String route, 
-    required Color color,
-    required Color accentColor,
-    Map<String, dynamic>? arguments,
-    int? badgeCount,
-  }) {
-    final isDarkMode = Theme.of(context).brightness == Brightness.dark;
-
-    return Card(
-      elevation: 4,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
-      child: ListTile(
-        contentPadding: const EdgeInsets.all(15),
-        leading: Container(
-          padding: const EdgeInsets.all(8),
-          decoration: BoxDecoration(
-            color: color.withOpacity(0.15),
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: color.withOpacity(0.5)),
+          const SizedBox(height: AppSpacing.xl),
+          Text(
+            'Los tipos de permiso y estados se obtienen del catálogo oficial.',
+            style: TextStyle(
+              fontFamily: AppTypography.fontBody,
+              fontSize: 12,
+              color: Theme.of(context).brightness == Brightness.dark
+                  ? AppColors.textSecondaryDark
+                  : AppColors.textSecondaryLight,
+            ),
           ),
-          child: Icon(icon, size: 28, color: accentColor), 
-        ),
-        title: Text(
-          title, 
-          style: TextStyle(
-            fontWeight: FontWeight.bold,
-            color: isDarkMode ? Colors.white : Colors.black87,
-          )
-        ),
-        subtitle: Text(subtitle),
-        trailing: Stack(
-          clipBehavior: Clip.none,
-          children: [
-            Icon(Icons.arrow_forward_ios, size: 16, color: accentColor),
-            // Badge de notificación
-            if (badgeCount != null && badgeCount > 0)
-              Positioned(
-                right: -8,
-                top: -8,
-                child: Container(
-                  padding: const EdgeInsets.all(4),
-                  decoration: const BoxDecoration(
-                    color: Colors.red,
-                    shape: BoxShape.circle,
-                  ),
-                  constraints: const BoxConstraints(
-                    minWidth: 20,
-                    minHeight: 20,
-                  ),
-                  child: Text(
-                    badgeCount > 99 ? '99+' : badgeCount.toString(),
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 11,
-                      fontWeight: FontWeight.bold,
-                    ),
-                    textAlign: TextAlign.center,
-                  ),
-                ),
-              ),
-          ],
-        ),
-        onTap: () async {
-          await Navigator.pushNamed(context, route, arguments: arguments);
-          // Recargar pendientes al volver
-          _cargarPendientes();
-        },
+        ],
       ),
     );
   }

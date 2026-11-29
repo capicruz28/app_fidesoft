@@ -1,6 +1,15 @@
 // lib/features/trabajadores/presentation/lista_trabajadores_screen.dart
 import 'dart:async';
 import 'package:flutter/material.dart';
+import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/app_radius.dart';
+import '../../../../core/theme/app_spacing.dart';
+import '../../../../core/theme/app_typography.dart';
+import '../../../../core/widgets/app_card.dart';
+import '../../../../core/widgets/app_empty_state.dart';
+import '../../../../core/widgets/app_error_banner.dart';
+import '../../../../core/widgets/app_loading.dart';
+import '../../../../core/widgets/app_text_field.dart';
 import '../../../../data/services/vacaciones_permisos_service.dart';
 import '../../../../data/models/trabajador_model.dart';
 import 'detalle_trabajador_screen.dart';
@@ -13,6 +22,8 @@ class ListaTrabajadoresScreen extends StatefulWidget {
 }
 
 class _ListaTrabajadoresScreenState extends State<ListaTrabajadoresScreen> {
+  static const Color _moduleColor = Color(0xFF4CCB9E);
+
   final VacacionesPermisosService _service = VacacionesPermisosService();
   final TextEditingController _searchController = TextEditingController();
   
@@ -107,116 +118,108 @@ class _ListaTrabajadoresScreenState extends State<ListaTrabajadoresScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
     return Scaffold(
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(
-        title: const Text('Lista de Trabajadores'),
-        backgroundColor: const Color(0xFF4CCB9E),
+        title: const Text(
+          'Lista de Trabajadores',
+          style: TextStyle(
+            fontFamily: AppTypography.fontDisplay,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        backgroundColor: _moduleColor,
         foregroundColor: Colors.white,
+        elevation: 0,
       ),
       body: Column(
         children: [
-          // Buscador
           Container(
-            padding: const EdgeInsets.all(16),
-            color: Colors.grey[100],
-            child: TextField(
+            padding: const EdgeInsets.all(AppSpacing.screenHorizontal),
+            color: isDark
+                ? AppColors.surfaceMutedDark
+                : AppColors.surfaceMutedLight,
+            child: AppTextField(
               controller: _searchController,
-              decoration: InputDecoration(
-                hintText: 'Buscar por nombre, código, DNI, área, sección o cargo...',
-                prefixIcon: const Icon(Icons.search),
-                        suffixIcon: _searchController.text.isNotEmpty
-                    ? IconButton(
-                        icon: const Icon(Icons.clear),
-                        onPressed: () {
-                          _searchController.clear();
-                          _cargarTrabajadores(page: 1);
-                        },
-                      )
-                    : null,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                filled: true,
-                fillColor: Colors.white,
-              ),
+              hint:
+                  'Buscar por nombre, código, DNI, área, sección o cargo...',
+              prefixIcon: Icons.search,
+              suffixIcon: _searchController.text.isNotEmpty
+                  ? IconButton(
+                      icon: const Icon(Icons.clear),
+                      onPressed: () {
+                        _searchController.clear();
+                        _cargarTrabajadores(page: 1);
+                      },
+                    )
+                  : null,
             ),
           ),
-
-          // Información de paginación
           if (!_isLoading && _error.isEmpty)
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              color: Colors.grey[50],
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.screenHorizontal,
+                vertical: AppSpacing.sm,
+              ),
+              color: isDark ? AppColors.surfaceDark : AppColors.surfaceLight,
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   Text(
                     'Total: $_total trabajadores',
                     style: TextStyle(
-                      fontWeight: FontWeight.w500,
-                      color: Colors.grey[700],
+                      fontFamily: AppTypography.fontDisplay,
+                      fontWeight: FontWeight.w600,
+                      fontSize: 13,
+                      color: isDark
+                          ? AppColors.textSecondaryDark
+                          : AppColors.textSecondaryLight,
                     ),
                   ),
                   Text(
                     'Página $_currentPage de $_totalPages',
                     style: TextStyle(
+                      fontFamily: AppTypography.fontBody,
                       fontWeight: FontWeight.w500,
-                      color: Colors.grey[700],
+                      fontSize: 13,
+                      color: isDark
+                          ? AppColors.textSecondaryDark
+                          : AppColors.textSecondaryLight,
                     ),
                   ),
                 ],
               ),
             ),
-
-          // Lista
           Expanded(
             child: _isLoading
-                ? const Center(child: CircularProgressIndicator())
+                ? const AppLoading(message: 'Cargando trabajadores...')
                 : _error.isNotEmpty
                     ? Center(
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(Icons.error_outline, size: 64, color: Colors.red[300]),
-                            const SizedBox(height: 16),
-                            Text(
-                              _error,
-                              style: TextStyle(color: Colors.red[700]),
-                              textAlign: TextAlign.center,
-                            ),
-                            const SizedBox(height: 16),
-                            ElevatedButton(
-                              onPressed: () {
-                                final query = _searchController.text.trim();
-                                _cargarTrabajadores(
-                                  search: query.isEmpty ? null : query,
-                                );
-                              },
-                              child: const Text('Reintentar'),
-                            ),
-                          ],
+                        child: Padding(
+                          padding: const EdgeInsets.all(AppSpacing.lg),
+                          child: AppErrorBanner(
+                            message: _error,
+                            onRetry: () {
+                              final query = _searchController.text.trim();
+                              _cargarTrabajadores(
+                                search: query.isEmpty ? null : query,
+                              );
+                            },
+                          ),
                         ),
                       )
                     : _trabajadoresFiltrados.isEmpty
-                        ? Center(
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Icon(Icons.people_outline, size: 64, color: Colors.grey[400]),
-                                const SizedBox(height: 16),
-                                Text(
-                                  _searchController.text.isNotEmpty
-                                      ? 'No se encontraron trabajadores'
-                                      : 'No hay trabajadores',
-                                  style: TextStyle(
-                                    fontSize: 18,
-                                    color: Colors.grey[600],
-                                  ),
-                                ),
-                              ],
-                            ),
+                        ? AppEmptyState(
+                            icon: Icons.people_outline,
+                            title: 'Sin resultados',
+                            message: _searchController.text.isNotEmpty
+                                ? 'No se encontraron trabajadores'
+                                : 'No hay trabajadores',
                           )
                         : RefreshIndicator(
+                            color: _moduleColor,
                             onRefresh: () {
                               final query = _searchController.text.trim();
                               return _cargarTrabajadores(
@@ -227,55 +230,83 @@ class _ListaTrabajadoresScreenState extends State<ListaTrabajadoresScreen> {
                             child: Column(
                               children: [
                                 Expanded(
-                                  child: ListView.builder(
-                                    padding: const EdgeInsets.all(8),
+                                  child: ListView.separated(
+                                    padding: const EdgeInsets.all(
+                                      AppSpacing.screenHorizontal,
+                                    ),
                                     itemCount: _trabajadoresFiltrados.length,
+                                    separatorBuilder: (_, __) =>
+                                        const SizedBox(height: AppSpacing.sm),
                                     itemBuilder: (context, index) {
-                                      final trabajador = _trabajadoresFiltrados[index];
-                                      return _buildTrabajadorCard(trabajador);
+                                      final trabajador =
+                                          _trabajadoresFiltrados[index];
+                                      return _buildTrabajadorCard(
+                                        trabajador,
+                                        isDark,
+                                      );
                                     },
                                   ),
                                 ),
-                                // Controles de paginación
                                 if (_totalPages > 1)
                                   Container(
-                                    padding: const EdgeInsets.all(8),
+                                    padding: const EdgeInsets.all(AppSpacing.sm),
                                     decoration: BoxDecoration(
-                                      color: Colors.grey[100],
+                                      color: isDark
+                                          ? AppColors.surfaceMutedDark
+                                          : AppColors.surfaceMutedLight,
                                       border: Border(
-                                        top: BorderSide(color: Colors.grey[300]!),
+                                        top: BorderSide(
+                                          color: isDark
+                                              ? AppColors.borderDark
+                                              : AppColors.borderLight,
+                                        ),
                                       ),
                                     ),
                                     child: Row(
-                                      mainAxisAlignment: MainAxisAlignment.center,
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.center,
                                       children: [
                                         IconButton(
                                           icon: const Icon(Icons.chevron_left),
                                           onPressed: _currentPage > 1
                                               ? () {
-                                                  final query = _searchController.text.trim();
+                                                  final query =
+                                                      _searchController.text
+                                                          .trim();
                                                   _cargarTrabajadores(
                                                     page: _currentPage - 1,
-                                                    search: query.isEmpty ? null : query,
+                                                    search: query.isEmpty
+                                                        ? null
+                                                        : query,
                                                   );
                                                 }
                                               : null,
                                         ),
                                         Text(
                                           'Página $_currentPage de $_totalPages',
-                                          style: const TextStyle(fontWeight: FontWeight.w500),
+                                          style: const TextStyle(
+                                            fontFamily:
+                                                AppTypography.fontDisplay,
+                                            fontWeight: FontWeight.w600,
+                                          ),
                                         ),
                                         IconButton(
                                           icon: const Icon(Icons.chevron_right),
-                                          onPressed: _currentPage < _totalPages
-                                              ? () {
-                                                  final query = _searchController.text.trim();
-                                                  _cargarTrabajadores(
-                                                    page: _currentPage + 1,
-                                                    search: query.isEmpty ? null : query,
-                                                  );
-                                                }
-                                              : null,
+                                          onPressed:
+                                              _currentPage < _totalPages
+                                                  ? () {
+                                                      final query =
+                                                          _searchController
+                                                              .text
+                                                              .trim();
+                                                      _cargarTrabajadores(
+                                                        page: _currentPage + 1,
+                                                        search: query.isEmpty
+                                                            ? null
+                                                            : query,
+                                                      );
+                                                    }
+                                                  : null,
                                         ),
                                       ],
                                     ),
@@ -289,116 +320,116 @@ class _ListaTrabajadoresScreenState extends State<ListaTrabajadoresScreen> {
     );
   }
 
-  Widget _buildTrabajadorCard(TrabajadorModel trabajador) {
-    return Card(
-      margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      elevation: 2,
-      child: InkWell(
-        onTap: () {
-          Navigator.push(
-            context,
-            MaterialPageRoute(
-              builder: (context) => DetalleTrabajadorScreen(trabajador: trabajador),
-            ),
-          );
-        },
-        child: Padding(
-          padding: const EdgeInsets.all(16.0),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+  Widget _buildTrabajadorCard(TrabajadorModel trabajador, bool isDark) {
+    return AppCard(
+      onTap: () {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (context) =>
+                DetalleTrabajadorScreen(trabajador: trabajador),
+          ),
+        );
+      },
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
             children: [
-              Row(
-                children: [
-                  CircleAvatar(
-                    backgroundColor: const Color(0xFF4CCB9E).withValues(alpha: 0.2),
-                    child: const Icon(
-                      Icons.person,
-                      color: Color(0xFF4CCB9E),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          trabajador.nombreCompleto,
-                          style: const TextStyle(
-                            fontWeight: FontWeight.bold,
-                            fontSize: 16,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Icon(Icons.arrow_forward_ios, size: 16, color: Colors.grey[400]),
-                ],
+              Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  color: _moduleColor.withValues(alpha: isDark ? 0.22 : 0.15),
+                  borderRadius: AppRadius.mdAll,
+                ),
+                child: const Icon(Icons.person, color: _moduleColor),
               ),
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  Icon(Icons.badge, size: 16, color: Colors.grey[600]),
-                  const SizedBox(width: 8),
-                  Text(
-                    'DNI: ${trabajador.dni}',
-                    style: TextStyle(color: Colors.grey[700]),
+              const SizedBox(width: AppSpacing.md),
+              Expanded(
+                child: Text(
+                  trabajador.nombreCompleto,
+                  style: TextStyle(
+                    fontFamily: AppTypography.fontDisplay,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 15,
+                    color: isDark
+                        ? AppColors.textPrimaryDark
+                        : AppColors.textPrimaryLight,
                   ),
-                ],
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
               ),
-              const SizedBox(height: 4),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Icon(Icons.contact_phone, size: 16, color: Colors.grey[600]),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      'Tel: ${((trabajador.telefono ?? '').trim().isEmpty ? '-' : (trabajador.telefono ?? '').trim())}'
-                      '${((trabajador.correo ?? '').trim().isNotEmpty ? ' · ${(trabajador.correo ?? '').trim()}' : '')}',
-                      style: TextStyle(
-                        color: Colors.grey[700],
-                        fontSize: 12,
-                      ),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              Row(
-                children: [
-                  Icon(Icons.business, size: 16, color: Colors.grey[600]),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      trabajador.descripcionArea.trim(),
-                      style: TextStyle(color: Colors.grey[700]),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 4),
-              Row(
-                children: [
-                  Icon(Icons.work_outline, size: 16, color: Colors.grey[600]),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      '${trabajador.descripcionSeccion.trim()} - ${trabajador.descripcionCargo.trim()}',
-                      style: TextStyle(color: Colors.grey[700], fontSize: 12),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                ],
+              Icon(
+                Icons.chevron_right,
+                color: isDark ? AppColors.secondary : AppColors.neutral,
               ),
             ],
           ),
-        ),
+          const SizedBox(height: AppSpacing.sm),
+          _metaRow(
+            Icons.badge_outlined,
+            'DNI: ${trabajador.dni}',
+            isDark,
+          ),
+          const SizedBox(height: 4),
+          _metaRow(
+            Icons.contact_phone_outlined,
+            'Tel: ${((trabajador.telefono ?? '').trim().isEmpty ? '-' : (trabajador.telefono ?? '').trim())}'
+            '${((trabajador.correo ?? '').trim().isNotEmpty ? ' · ${(trabajador.correo ?? '').trim()}' : '')}',
+            isDark,
+            maxLines: 2,
+          ),
+          const SizedBox(height: 8),
+          _metaRow(
+            Icons.business_outlined,
+            trabajador.descripcionArea.trim(),
+            isDark,
+          ),
+          const SizedBox(height: 4),
+          _metaRow(
+            Icons.work_outline,
+            '${trabajador.descripcionSeccion.trim()} - ${trabajador.descripcionCargo.trim()}',
+            isDark,
+          ),
+        ],
       ),
+    );
+  }
+
+  Widget _metaRow(
+    IconData icon,
+    String text,
+    bool isDark, {
+    int maxLines = 1,
+  }) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Icon(
+          icon,
+          size: 16,
+          color: isDark
+              ? AppColors.textSecondaryDark
+              : AppColors.textSecondaryLight,
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            text,
+            style: TextStyle(
+              fontFamily: AppTypography.fontBody,
+              fontSize: 12,
+              color: isDark
+                  ? AppColors.textSecondaryDark
+                  : AppColors.textSecondaryLight,
+            ),
+            maxLines: maxLines,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+      ],
     );
   }
 }

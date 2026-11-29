@@ -2,7 +2,14 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:intl/intl.dart';
+import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/app_spacing.dart';
+import '../../../../core/theme/app_typography.dart';
 import '../../../../core/theme/module_theme.dart';
+import '../../../../core/widgets/app_button.dart';
+import '../../../../core/widgets/app_card.dart';
+import '../../../../core/widgets/app_error_banner.dart';
+import '../../../../core/widgets/app_loading.dart';
 import '../../../../data/services/vacaciones_permisos_service.dart';
 import '../../../../data/models/catalogo_model.dart';
 import '../../../../core/providers/user_provider.dart';
@@ -276,7 +283,7 @@ class _SolicitarPermisoScreenState extends State<SolicitarPermisoScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Solicitud de permiso enviada exitosamente'),
-          backgroundColor: Colors.green,
+          backgroundColor: AppColors.success,
         ),
       );
 
@@ -305,7 +312,7 @@ class _SolicitarPermisoScreenState extends State<SolicitarPermisoScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text('Error: $e'),
-            backgroundColor: Colors.red,
+            backgroundColor: AppColors.error,
           ),
         );
       }
@@ -330,288 +337,297 @@ class _SolicitarPermisoScreenState extends State<SolicitarPermisoScreen> {
       context,
       fallback: widget.primaryColor,
     );
+    final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Scaffold(
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(
-        title: Text(widget.title),
+        title: Text(
+          widget.title,
+          style: const TextStyle(
+            fontFamily: AppTypography.fontDisplay,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
         backgroundColor: primaryColor,
         foregroundColor: Colors.white,
+        elevation: 0,
       ),
       body: _cargandoCatalogos
-          ? const Center(child: CircularProgressIndicator())
+          ? const AppLoading(message: 'Cargando catálogo...')
           : _errorCatalogo.isNotEmpty
               ? Center(
                   child: Padding(
-                    padding: const EdgeInsets.all(24.0),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(Icons.error_outline, size: 64, color: Colors.red[300]),
-                        const SizedBox(height: 16),
-                        Text(
-                          _errorCatalogo,
-                          textAlign: TextAlign.center,
-                          style: TextStyle(color: Colors.red[700]),
-                        ),
-                        const SizedBox(height: 16),
-                        ElevatedButton(
-                          onPressed: _cargarCatalogos,
-                          child: const Text('Reintentar'),
-                        ),
-                      ],
+                    padding: const EdgeInsets.all(AppSpacing.lg),
+                    child: AppErrorBanner(
+                      message: _errorCatalogo,
+                      onRetry: _cargarCatalogos,
                     ),
                   ),
                 )
               : SingleChildScrollView(
-              padding: const EdgeInsets.all(16.0),
-              child: Form(
-                key: _formKey,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    // Tipo de Permiso
-                    DropdownButtonFormField<TipoPermisoModel>(
-                      value: _tipoPermisoSeleccionado,
-                      isExpanded: true,
-                      decoration: const InputDecoration(
-                        labelText: 'Tipo de Permiso *',
-                        prefixIcon: Icon(Icons.category),
-                      ),
-                      items: _tiposPermiso.map((tipo) {
-                        return DropdownMenuItem<TipoPermisoModel>(
-                          value: tipo,
-                          child: Text(
-                            tipo.descripcion,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        );
-                      }).toList(),
-                      selectedItemBuilder: (BuildContext context) {
-                        return _tiposPermiso.map((tipo) {
-                          return Text(
-                            tipo.descripcion,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: Colors.black87,
+                  padding: const EdgeInsets.all(AppSpacing.screenHorizontal),
+                  child: Form(
+                    key: _formKey,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (_tipoPermisoSeleccionado != null)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: AppSpacing.md),
+                            child: AppCard(
+                              color: isDark
+                                  ? primaryColor.withValues(alpha: 0.16)
+                                  : AppColors.infoSoft,
+                              borderColor:
+                                  primaryColor.withValues(alpha: 0.35),
+                              child: Row(
+                                children: [
+                                  Icon(
+                                    _esPorHoras
+                                        ? Icons.timelapse_rounded
+                                        : Icons.event_available_rounded,
+                                    color: primaryColor,
+                                  ),
+                                  const SizedBox(width: AppSpacing.sm),
+                                  Expanded(
+                                    child: Text(
+                                      _esPorHoras
+                                          ? 'Este permiso se solicita por horas'
+                                          : 'Este permiso se solicita por días',
+                                      style: TextStyle(
+                                        fontFamily: AppTypography.fontBody,
+                                        fontWeight: FontWeight.w600,
+                                        color: isDark
+                                            ? AppColors.textPrimaryDark
+                                            : AppColors.textPrimaryLight,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
-                          );
-                        }).toList();
-                      },
-                      onChanged: _tiposPermiso.isEmpty
-                          ? null
-                          : (value) {
-                              setState(() {
-                                _tipoPermisoSeleccionado = value;
-                                _fechaInicio = null;
-                                _fechaFin = null;
-                                _diasSolicitados = null;
-                                _horaInicio = null;
-                                _horaFin = null;
-                                _horasSolicitadas = null;
-                              });
-                            },
-                      validator: (value) {
-                        if (value == null) {
-                          return 'Seleccione un tipo de permiso';
-                        }
-                        return null;
-                      },
-                    ),
-                    const SizedBox(height: 16),
-
-                    // Fecha de Inicio
-                    TextFormField(
-                      readOnly: true,
-                      decoration: InputDecoration(
-                        labelText: _esPorHoras ? 'Fecha *' : 'Fecha de Inicio *',
-                        prefixIcon: const Icon(Icons.calendar_today),
-                        suffixIcon: IconButton(
-                          icon: const Icon(Icons.event),
-                          onPressed: _selectFechaInicio,
-                        ),
-                      ),
-                      controller: TextEditingController(
-                        text: _fechaInicio != null
-                            ? DateFormat('dd/MM/yyyy', 'es').format(_fechaInicio!)
-                            : '',
-                      ),
-                      validator: (value) {
-                        if (_fechaInicio == null) {
-                          return _esPorHoras
-                              ? 'Seleccione la fecha'
-                              : 'Seleccione la fecha de inicio';
-                        }
-                        return null;
-                      },
-                    ),
-                    const SizedBox(height: 16),
-
-                    if (!_esPorHoras) ...[
-                      // Fecha de Fin (solo modo días)
-                      TextFormField(
-                        readOnly: true,
-                        decoration: InputDecoration(
-                          labelText: 'Fecha de Fin *',
-                          prefixIcon: const Icon(Icons.calendar_today),
-                          suffixIcon: IconButton(
-                            icon: const Icon(Icons.event),
-                            onPressed: _selectFechaFin,
                           ),
-                        ),
-                        controller: TextEditingController(
-                          text: _fechaFin != null
-                              ? DateFormat('dd/MM/yyyy', 'es').format(_fechaFin!)
-                              : '',
-                        ),
-                        validator: (value) {
-                          if (_fechaFin == null) {
-                            return 'Seleccione la fecha de fin';
-                          }
-                          if (_fechaInicio != null &&
-                              _fechaFin!.isBefore(_fechaInicio!)) {
-                            return 'La fecha de fin debe ser posterior a la fecha de inicio';
-                          }
-                          return null;
-                        },
-                      ),
-                      const SizedBox(height: 16),
-
-                      // Días Solicitados (solo modo días)
-                      TextFormField(
-                        readOnly: true,
-                        decoration: const InputDecoration(
-                          labelText: 'Días Solicitados',
-                          prefixIcon: Icon(Icons.calculate),
-                        ),
-                        controller: TextEditingController(
-                          text: _diasSolicitados != null
-                              ? '${_diasSolicitados!.toStringAsFixed(1)} días'
-                              : '',
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-                    ],
-
-                    if (_esPorHoras) ...[
-                      // Hora de Inicio (modo horas)
-                      TextFormField(
-                        readOnly: true,
-                        decoration: InputDecoration(
-                          labelText: 'Hora de Inicio *',
-                          prefixIcon: const Icon(Icons.access_time),
-                          suffixIcon: IconButton(
-                            icon: const Icon(Icons.schedule),
-                            onPressed: _selectHoraInicio,
+                        DropdownButtonFormField<TipoPermisoModel>(
+                          value: _tipoPermisoSeleccionado,
+                          isExpanded: true,
+                          decoration: const InputDecoration(
+                            labelText: 'Tipo de Permiso *',
+                            prefixIcon: Icon(Icons.category),
                           ),
-                        ),
-                        controller: TextEditingController(
-                          text: _horaInicio != null
-                              ? _formatearHoraDisplay(_horaInicio!)
-                              : '',
-                        ),
-                        validator: (value) {
-                          if (_horaInicio == null) {
-                            return 'Seleccione la hora de inicio';
-                          }
-                          return null;
-                        },
-                      ),
-                      const SizedBox(height: 16),
-
-                      // Hora de Fin (modo horas)
-                      TextFormField(
-                        readOnly: true,
-                        decoration: InputDecoration(
-                          labelText: 'Hora de Fin *',
-                          prefixIcon: const Icon(Icons.access_time_filled),
-                          suffixIcon: IconButton(
-                            icon: const Icon(Icons.schedule),
-                            onPressed: _selectHoraFin,
-                          ),
-                        ),
-                        controller: TextEditingController(
-                          text: _horaFin != null
-                              ? _formatearHoraDisplay(_horaFin!)
-                              : '',
-                        ),
-                        validator: (value) {
-                          if (_horaFin == null) {
-                            return 'Seleccione la hora de fin';
-                          }
-                          if (_horaInicio != null && _horaFin != null) {
-                            final inicioMin =
-                                _horaInicio!.hour * 60 + _horaInicio!.minute;
-                            final finMin = _horaFin!.hour * 60 + _horaFin!.minute;
-                            if (finMin <= inicioMin) {
-                              return 'La hora de fin debe ser posterior a la de inicio';
+                          items: _tiposPermiso.map((tipo) {
+                            return DropdownMenuItem<TipoPermisoModel>(
+                              value: tipo,
+                              child: Text(
+                                tipo.descripcion,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            );
+                          }).toList(),
+                          selectedItemBuilder: (BuildContext context) {
+                            return _tiposPermiso.map((tipo) {
+                              return Text(
+                                tipo.descripcion,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: isDark
+                                      ? AppColors.textPrimaryDark
+                                      : AppColors.textPrimaryLight,
+                                ),
+                              );
+                            }).toList();
+                          },
+                          onChanged: _tiposPermiso.isEmpty
+                              ? null
+                              : (value) {
+                                  setState(() {
+                                    _tipoPermisoSeleccionado = value;
+                                    _fechaInicio = null;
+                                    _fechaFin = null;
+                                    _diasSolicitados = null;
+                                    _horaInicio = null;
+                                    _horaFin = null;
+                                    _horasSolicitadas = null;
+                                  });
+                                },
+                          validator: (value) {
+                            if (value == null) {
+                              return 'Seleccione un tipo de permiso';
                             }
-                          }
-                          return null;
-                        },
-                      ),
-                      const SizedBox(height: 16),
-
-                      // Horas Solicitadas (modo horas)
-                      TextFormField(
-                        readOnly: true,
-                        decoration: const InputDecoration(
-                          labelText: 'Horas Solicitadas',
-                          prefixIcon: Icon(Icons.timelapse),
+                            return null;
+                          },
                         ),
-                        controller: TextEditingController(
-                          text: _horasSolicitadas != null
-                              ? '${_horasSolicitadas!.toStringAsFixed(1)} horas'
-                              : '',
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-                    ],
+                        const SizedBox(height: AppSpacing.md),
 
-                    // Observaciones
-                    TextFormField(
-                      controller: _observacionController,
-                      decoration: const InputDecoration(
-                        labelText: 'Observaciones (Opcional)',
-                        prefixIcon: Icon(Icons.note),
-                        hintText: 'Ingrese cualquier comentario adicional...',
-                      ),
-                      maxLines: 4,
-                      maxLength: 500,
-                    ),
-                    const SizedBox(height: 32),
-
-                    // Botón Enviar
-                    ElevatedButton(
-                      onPressed: _isLoading ? null : _enviarSolicitud,
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: primaryColor,
-                        foregroundColor: Colors.white,
-                        padding: const EdgeInsets.symmetric(vertical: 16),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(10),
+                        TextFormField(
+                          readOnly: true,
+                          decoration: InputDecoration(
+                            labelText:
+                                _esPorHoras ? 'Fecha *' : 'Fecha de Inicio *',
+                            prefixIcon: const Icon(Icons.calendar_today),
+                            suffixIcon: IconButton(
+                              icon: const Icon(Icons.event),
+                              onPressed: _selectFechaInicio,
+                            ),
+                          ),
+                          controller: TextEditingController(
+                            text: _fechaInicio != null
+                                ? DateFormat('dd/MM/yyyy', 'es')
+                                    .format(_fechaInicio!)
+                                : '',
+                          ),
+                          onTap: _selectFechaInicio,
+                          validator: (value) {
+                            if (_fechaInicio == null) {
+                              return _esPorHoras
+                                  ? 'Seleccione la fecha'
+                                  : 'Seleccione la fecha de inicio';
+                            }
+                            return null;
+                          },
                         ),
-                      ),
-                      child: _isLoading
-                          ? const SizedBox(
-                              height: 20,
-                              width: 20,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
-                              ),
-                            )
-                          : const Text(
-                              'ENVIAR SOLICITUD',
-                              style: TextStyle(
-                                fontSize: 16,
-                                fontWeight: FontWeight.bold,
+                        const SizedBox(height: AppSpacing.md),
+
+                        if (!_esPorHoras) ...[
+                          TextFormField(
+                            readOnly: true,
+                            decoration: InputDecoration(
+                              labelText: 'Fecha de Fin *',
+                              prefixIcon: const Icon(Icons.calendar_today),
+                              suffixIcon: IconButton(
+                                icon: const Icon(Icons.event),
+                                onPressed: _selectFechaFin,
                               ),
                             ),
+                            controller: TextEditingController(
+                              text: _fechaFin != null
+                                  ? DateFormat('dd/MM/yyyy', 'es')
+                                      .format(_fechaFin!)
+                                  : '',
+                            ),
+                            onTap: _selectFechaFin,
+                            validator: (value) {
+                              if (_fechaFin == null) {
+                                return 'Seleccione la fecha de fin';
+                              }
+                              if (_fechaInicio != null &&
+                                  _fechaFin!.isBefore(_fechaInicio!)) {
+                                return 'La fecha de fin debe ser posterior a la fecha de inicio';
+                              }
+                              return null;
+                            },
+                          ),
+                          const SizedBox(height: AppSpacing.md),
+                          TextFormField(
+                            readOnly: true,
+                            decoration: const InputDecoration(
+                              labelText: 'Días Solicitados',
+                              prefixIcon: Icon(Icons.calculate),
+                            ),
+                            controller: TextEditingController(
+                              text: _diasSolicitados != null
+                                  ? '${_diasSolicitados!.toStringAsFixed(1)} días'
+                                  : '',
+                            ),
+                          ),
+                          const SizedBox(height: AppSpacing.md),
+                        ],
+
+                        if (_esPorHoras) ...[
+                          TextFormField(
+                            readOnly: true,
+                            decoration: InputDecoration(
+                              labelText: 'Hora de Inicio *',
+                              prefixIcon: const Icon(Icons.access_time),
+                              suffixIcon: IconButton(
+                                icon: const Icon(Icons.schedule),
+                                onPressed: _selectHoraInicio,
+                              ),
+                            ),
+                            controller: TextEditingController(
+                              text: _horaInicio != null
+                                  ? _formatearHoraDisplay(_horaInicio!)
+                                  : '',
+                            ),
+                            onTap: _selectHoraInicio,
+                            validator: (value) {
+                              if (_horaInicio == null) {
+                                return 'Seleccione la hora de inicio';
+                              }
+                              return null;
+                            },
+                          ),
+                          const SizedBox(height: AppSpacing.md),
+                          TextFormField(
+                            readOnly: true,
+                            decoration: InputDecoration(
+                              labelText: 'Hora de Fin *',
+                              prefixIcon: const Icon(Icons.access_time_filled),
+                              suffixIcon: IconButton(
+                                icon: const Icon(Icons.schedule),
+                                onPressed: _selectHoraFin,
+                              ),
+                            ),
+                            controller: TextEditingController(
+                              text: _horaFin != null
+                                  ? _formatearHoraDisplay(_horaFin!)
+                                  : '',
+                            ),
+                            onTap: _selectHoraFin,
+                            validator: (value) {
+                              if (_horaFin == null) {
+                                return 'Seleccione la hora de fin';
+                              }
+                              if (_horaInicio != null && _horaFin != null) {
+                                final inicioMin = _horaInicio!.hour * 60 +
+                                    _horaInicio!.minute;
+                                final finMin =
+                                    _horaFin!.hour * 60 + _horaFin!.minute;
+                                if (finMin <= inicioMin) {
+                                  return 'La hora de fin debe ser posterior a la de inicio';
+                                }
+                              }
+                              return null;
+                            },
+                          ),
+                          const SizedBox(height: AppSpacing.md),
+                          TextFormField(
+                            readOnly: true,
+                            decoration: const InputDecoration(
+                              labelText: 'Horas Solicitadas',
+                              prefixIcon: Icon(Icons.timelapse),
+                            ),
+                            controller: TextEditingController(
+                              text: _horasSolicitadas != null
+                                  ? '${_horasSolicitadas!.toStringAsFixed(1)} horas'
+                                  : '',
+                            ),
+                          ),
+                          const SizedBox(height: AppSpacing.md),
+                        ],
+
+                        TextFormField(
+                          controller: _observacionController,
+                          decoration: const InputDecoration(
+                            labelText: 'Observaciones (Opcional)',
+                            prefixIcon: Icon(Icons.note),
+                            hintText:
+                                'Ingrese cualquier comentario adicional...',
+                          ),
+                          maxLines: 4,
+                          maxLength: 500,
+                        ),
+                        const SizedBox(height: AppSpacing.xl),
+                        AppButton(
+                          label: 'Enviar solicitud',
+                          icon: Icons.send_rounded,
+                          isLoading: _isLoading,
+                          onPressed: _isLoading ? null : _enviarSolicitud,
+                        ),
+                      ],
                     ),
-                  ],
+                  ),
                 ),
-              ),
-            ),
     );
   }
 }

@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import '../../dashboard/presentation/dashboard_screen.dart';
 import '../../../data/services/avisos_service.dart';
 import '../../../features/avisos/presentation/aviso_pendiente_screen.dart';
 
@@ -46,9 +45,9 @@ class _PostLoginGateScreenState extends State<PostLoginGateScreen> {
 
         if (!mounted) return;
         if (ok == true) {
-          Navigator.pushAndRemoveUntil(
+          Navigator.pushNamedAndRemoveUntil(
             context,
-            MaterialPageRoute(builder: (_) => const DashboardScreen()),
+            '/dashboard',
             (route) => false,
           );
         } else {
@@ -57,9 +56,9 @@ class _PostLoginGateScreenState extends State<PostLoginGateScreen> {
           await _verificarYAbrir();
         }
       } else {
-        Navigator.pushAndRemoveUntil(
+        Navigator.pushNamedAndRemoveUntil(
           context,
-          MaterialPageRoute(builder: (_) => const DashboardScreen()),
+          '/dashboard',
           (route) => false,
         );
       }
@@ -97,9 +96,9 @@ class _PostLoginGateScreenState extends State<PostLoginGateScreen> {
                 ),
                 TextButton(
                   onPressed: () {
-                    Navigator.pushAndRemoveUntil(
+                    Navigator.pushNamedAndRemoveUntil(
                       context,
-                      MaterialPageRoute(builder: (_) => const DashboardScreen()),
+                      '/dashboard',
                       (route) => false,
                     );
                   },

@@ -1,5 +1,9 @@
 // lib/features/vacaciones/presentation/aprobar_solicitud_dialog.dart
 import 'package:flutter/material.dart';
+import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/app_spacing.dart';
+import '../../../../core/theme/app_typography.dart';
+import '../../../../core/widgets/app_button.dart';
 import '../../../../data/models/solicitud_model.dart';
 import '../../../../data/services/vacaciones_permisos_service.dart';
 
@@ -39,7 +43,7 @@ class _AprobarSolicitudDialogState extends State<AprobarSolicitudDialog> {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Debe ingresar un motivo para rechazar'),
-          backgroundColor: Colors.red,
+          backgroundColor: AppColors.error,
         ),
       );
       return;
@@ -77,7 +81,7 @@ class _AprobarSolicitudDialogState extends State<AprobarSolicitudDialog> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('Error: $e'),
-          backgroundColor: Colors.red,
+          backgroundColor: AppColors.error,
         ),
       );
       setState(() {
@@ -88,9 +92,16 @@ class _AprobarSolicitudDialogState extends State<AprobarSolicitudDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
     return AlertDialog(
+      backgroundColor: isDark ? AppColors.surfaceDark : AppColors.surfaceLight,
       title: Text(
         widget.esAprobar ? 'Aprobar Solicitud' : 'Rechazar Solicitud',
+        style: const TextStyle(
+          fontFamily: AppTypography.fontDisplay,
+          fontWeight: FontWeight.w700,
+        ),
       ),
       content: SingleChildScrollView(
         child: Form(
@@ -103,18 +114,36 @@ class _AprobarSolicitudDialogState extends State<AprobarSolicitudDialog> {
                 widget.esAprobar
                     ? '¿Está seguro que desea aprobar esta solicitud?'
                     : '¿Está seguro que desea rechazar esta solicitud?',
-                style: const TextStyle(fontSize: 16),
+                style: TextStyle(
+                  fontFamily: AppTypography.fontBody,
+                  fontSize: 15,
+                  color: isDark
+                      ? AppColors.textPrimaryDark
+                      : AppColors.textPrimaryLight,
+                ),
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: AppSpacing.md),
               Text(
                 'Trabajador: ${widget.solicitud.nombreTrabajador ?? widget.solicitud.codigoTrabajador}',
-                style: const TextStyle(fontWeight: FontWeight.bold),
+                style: TextStyle(
+                  fontFamily: AppTypography.fontDisplay,
+                  fontWeight: FontWeight.w700,
+                  color: isDark
+                      ? AppColors.textPrimaryDark
+                      : AppColors.textPrimaryLight,
+                ),
               ),
               const SizedBox(height: 8),
               Text(
                 'Días: ${widget.solicitud.diasSolicitados?.toStringAsFixed(1) ?? '0'} días',
+                style: TextStyle(
+                  fontFamily: AppTypography.fontBody,
+                  color: isDark
+                      ? AppColors.textSecondaryDark
+                      : AppColors.textSecondaryLight,
+                ),
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: AppSpacing.md),
               TextFormField(
                 controller: _observacionController,
                 decoration: InputDecoration(
@@ -124,7 +153,6 @@ class _AprobarSolicitudDialogState extends State<AprobarSolicitudDialog> {
                   hintText: widget.esAprobar
                       ? 'Ingrese comentarios adicionales...'
                       : 'Ingrese el motivo por el cual rechaza esta solicitud...',
-                  border: const OutlineInputBorder(),
                 ),
                 maxLines: 4,
                 maxLength: 500,
@@ -140,26 +168,20 @@ class _AprobarSolicitudDialogState extends State<AprobarSolicitudDialog> {
         ),
       ),
       actions: [
-        TextButton(
+        AppButton(
+          label: 'Cancelar',
+          variant: AppButtonVariant.text,
+          expand: false,
           onPressed: _isLoading ? null : () => Navigator.pop(context, false),
-          child: const Text('Cancelar'),
         ),
-        ElevatedButton(
+        AppButton(
+          label: widget.esAprobar ? 'Aprobar' : 'Rechazar',
+          variant: widget.esAprobar
+              ? AppButtonVariant.primary
+              : AppButtonVariant.danger,
+          expand: false,
+          isLoading: _isLoading,
           onPressed: _isLoading ? null : _procesarAccion,
-          style: ElevatedButton.styleFrom(
-            backgroundColor: widget.esAprobar ? Colors.green : Colors.red,
-            foregroundColor: Colors.white,
-          ),
-          child: _isLoading
-              ? const SizedBox(
-                  width: 20,
-                  height: 20,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2,
-                    valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
-                  ),
-                )
-              : Text(widget.esAprobar ? 'Aprobar' : 'Rechazar'),
         ),
       ],
     );

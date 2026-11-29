@@ -2,6 +2,14 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../../core/providers/user_provider.dart';
+import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_radius.dart';
+import '../../../core/theme/app_spacing.dart';
+import '../../../core/theme/app_typography.dart';
+import '../../../core/widgets/app_button.dart';
+import '../../../core/widgets/app_card.dart';
+import '../../../core/widgets/app_empty_state.dart';
+import '../../../core/widgets/app_loading.dart';
 import '../../../data/models/document_model.dart';
 import '../../../data/services/document_service.dart';
 import '../../../data/services/auth_service.dart';
@@ -13,7 +21,7 @@ class PayslipsScreen extends StatefulWidget {
   
   const PayslipsScreen({
     super.key, 
-    this.primaryColor = const Color(0xFF0D47A1),
+    this.primaryColor = AppColors.primary,
     this.title = 'Boletas de Pago',
   });
 
@@ -192,10 +200,13 @@ class _PayslipsScreenState extends State<PayslipsScreen> {
   }
 
   void _showSnackBar(String message, Color color) {
+    final mapped = color == Colors.green
+        ? AppColors.success
+        : (color == Colors.red ? AppColors.error : color);
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(message),
-        backgroundColor: color,
+        backgroundColor: mapped,
         duration: const Duration(seconds: 2),
       ),
     );
@@ -203,205 +214,215 @@ class _PayslipsScreenState extends State<PayslipsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    // Obtener color y título de los argumentos de navegación si existen
-    final arguments = ModalRoute.of(context)?.settings.arguments as Map<String, dynamic>?;
-    final dynamicAppBarColor = arguments?['primaryColor'] as Color? ?? widget.primaryColor;
-    final String screenTitle = arguments?['title'] as String? ?? widget.title;
+    final arguments =
+        ModalRoute.of(context)?.settings.arguments as Map<String, dynamic>?;
+    final dynamicAppBarColor =
+        arguments?['primaryColor'] as Color? ?? widget.primaryColor;
+    final String screenTitle =
+        arguments?['title'] as String? ?? widget.title;
 
     final primaryColor = dynamicAppBarColor;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Scaffold(
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(
-        title: Text(screenTitle),
+        title: Text(
+          screenTitle,
+          style: const TextStyle(
+            fontFamily: AppTypography.fontDisplay,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
         backgroundColor: primaryColor,
         foregroundColor: Colors.white,
+        elevation: 0,
       ),
       body: Column(
         children: [
-          // --- Controles de Búsqueda ---
           Padding(
-            padding: const EdgeInsets.all(14.0),
-            child: Column(
-              children: [
-                // Primera fila: Año y Mes
-                Row(
-                  children: [
-                    // Dropdown Año
-                    Expanded(
-                      child: DropdownButtonFormField<String>(
-                        isExpanded: true,
-                        decoration: InputDecoration(
-                          labelText: 'Año',
-                          labelStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          prefixIcon: const Icon(Icons.calendar_today, size: 20),
-                          contentPadding: const EdgeInsets.symmetric(vertical: 14, horizontal: 12),
-                          isDense: false,
+            padding: const EdgeInsets.all(AppSpacing.screenHorizontal),
+            child: AppCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Filtros de búsqueda',
+                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                          fontFamily: AppTypography.fontDisplay,
                         ),
-                        value: _selectedYear,
-                        items: _yearOptions.map((year) => DropdownMenuItem(
-                          value: year,
-                          child: Text(year, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500)),
-                        )).toList(),
-                        onChanged: (value) {
-                          setState(() {
-                            _selectedYear = value;
-                            _selectedMonth = null; 
-                            _payslips = []; 
-                          });
-                        },
-                        validator: (value) => value == null ? 'Año' : null,
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    
-                    // Dropdown Mes (opcional: "Todo el año" o un mes concreto)
-                    Expanded(
-                      child: DropdownButtonFormField<String?>(
-                        isExpanded: true,
-                        decoration: InputDecoration(
-                          labelText: 'Mes',
-                          labelStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          prefixIcon: const Icon(Icons.calendar_view_month, size: 20),
-                          contentPadding: const EdgeInsets.symmetric(vertical: 14, horizontal: 12),
-                          isDense: false,
-                        ),
-                        value: _selectedMonth,
-                        items: [
-                          const DropdownMenuItem<String?>(
-                            value: null,
-                            child: Text('Todo el año', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500)),
-                          ),
-                          ..._monthOptions.map((month) => DropdownMenuItem<String?>(
-                            value: month,
-                            child: Text(
-                              _getMonthName(month),
-                              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          )),
-                        ],
-                        onChanged: (_selectedYear == null) ? null : (value) {
-                          setState(() {
-                            _selectedMonth = value;
-                            _payslips = [];
-                          });
-                        },
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                
-                // Segunda fila: Botón de búsqueda a ancho completo
-                SizedBox(
-                  width: double.infinity,
-                  height: 52,
-                  child: ElevatedButton(
-                    onPressed: _isLoading || _selectedYear == null ? null : _searchPayslips,
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: primaryColor,
-                      foregroundColor: Colors.white,
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                      elevation: 3,
-                    ),
-                    child: _isLoading
-                        ? const SizedBox(
-                            width: 24,
-                            height: 24,
-                            child: CircularProgressIndicator(
-                              color: Colors.white,
-                              strokeWidth: 3,
-                            ),
-                          )
-                        : Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: const [
-                              Icon(Icons.search, size: 22),
-                              SizedBox(width: 8),
-                              Text('Buscar Boletas', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
-                            ],
-                          ),
                   ),
-                ),
-              ],
+                  const SizedBox(height: AppSpacing.sm),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: DropdownButtonFormField<String>(
+                          isExpanded: true,
+                          decoration: const InputDecoration(
+                            labelText: 'Año',
+                            prefixIcon: Icon(Icons.calendar_today, size: 20),
+                          ),
+                          value: _selectedYear,
+                          items: _yearOptions
+                              .map(
+                                (year) => DropdownMenuItem(
+                                  value: year,
+                                  child: Text(year),
+                                ),
+                              )
+                              .toList(),
+                          onChanged: (value) {
+                            setState(() {
+                              _selectedYear = value;
+                              _selectedMonth = null;
+                              _payslips = [];
+                            });
+                          },
+                          validator: (value) => value == null ? 'Año' : null,
+                        ),
+                      ),
+                      const SizedBox(width: AppSpacing.sm),
+                      Expanded(
+                        child: DropdownButtonFormField<String?>(
+                          isExpanded: true,
+                          decoration: const InputDecoration(
+                            labelText: 'Mes',
+                            prefixIcon:
+                                Icon(Icons.calendar_view_month, size: 20),
+                          ),
+                          value: _selectedMonth,
+                          items: [
+                            const DropdownMenuItem<String?>(
+                              value: null,
+                              child: Text('Todo el año'),
+                            ),
+                            ..._monthOptions.map(
+                              (month) => DropdownMenuItem<String?>(
+                                value: month,
+                                child: Text(
+                                  _getMonthName(month),
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            ),
+                          ],
+                          onChanged: (_selectedYear == null)
+                              ? null
+                              : (value) {
+                                  setState(() {
+                                    _selectedMonth = value;
+                                    _payslips = [];
+                                  });
+                                },
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                  AppButton(
+                    label: 'Buscar Boletas',
+                    icon: Icons.search,
+                    isLoading: _isLoading,
+                    onPressed: _isLoading || _selectedYear == null
+                        ? null
+                        : _searchPayslips,
+                  ),
+                ],
+              ),
             ),
           ),
-          
-          // --- Listado de Boletas ---
           Expanded(
-            child: _buildPayslipList(primaryColor),
+            child: _buildPayslipList(primaryColor, isDark),
           ),
         ],
       ),
     );
   }
-  
-  Widget _buildPayslipList(Color primaryColor) {
+
+  Widget _buildPayslipList(Color primaryColor, bool isDark) {
     if (_isLoading && _payslips.isEmpty) {
-      return const Center(child: CircularProgressIndicator());
+      return const AppLoading(message: 'Buscando boletas...');
     }
 
     if (_payslips.isEmpty) {
-      return Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(Icons.receipt_long, size: 60, color: Colors.grey.shade400),
-            const SizedBox(height: 10),
-            Text(
-              _selectedYear == null 
-                  ? 'Seleccione un año para buscar.'
-                  : 'No se encontraron boletas para la búsqueda actual.',
-              style: TextStyle(color: Colors.grey.shade600),
-              textAlign: TextAlign.center,
-            ),
-          ],
-        ),
+      return AppEmptyState(
+        icon: Icons.receipt_long,
+        title: 'Sin boletas',
+        message: _selectedYear == null
+            ? 'Seleccione un año para buscar.'
+            : 'No se encontraron boletas para la búsqueda actual.',
       );
     }
-    
-    return ListView.builder(
-      padding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 8.0),
+
+    return ListView.separated(
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.screenHorizontal,
+        0,
+        AppSpacing.screenHorizontal,
+        AppSpacing.xl,
+      ),
       itemCount: _payslips.length,
+      separatorBuilder: (_, __) => const SizedBox(height: AppSpacing.sm),
       itemBuilder: (context, index) {
         final doc = _payslips[index];
-        return Card(
-          elevation: 2,
-          margin: const EdgeInsets.only(bottom: 8),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: ListTile(
-            contentPadding: const EdgeInsets.symmetric(vertical: 8, horizontal: 12),
-            leading: CircleAvatar(
-              backgroundColor: primaryColor.withOpacity(0.1),
-              radius: 24,
-              child: Icon(Icons.picture_as_pdf, color: primaryColor, size: 18),
-            ),
-            title: Text(
-              doc.boletaDisplayTitle,
-              style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-            subtitle: Text(
-              doc.nseman == '0' ? '${doc.monthName} ${doc.cannos}' : 'Semana ${doc.semana ?? doc.nseman} · ${doc.monthName} ${doc.cannos}',
-              style: TextStyle(color: Colors.grey.shade600, fontSize: 11),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-            trailing: const Icon(Icons.arrow_forward_ios, size: 14, color: Colors.grey),
-            // --- Conexión a la función de visualización del PDF ---
-            onTap: _isLoading ? null : () => _viewPayslipPdf(doc, primaryColor),
+        return AppCard(
+          onTap: _isLoading ? null : () => _viewPayslipPdf(doc, primaryColor),
+          child: Row(
+            children: [
+              Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  color: primaryColor.withValues(alpha: isDark ? 0.22 : 0.12),
+                  borderRadius: AppRadius.mdAll,
+                ),
+                child: Icon(Icons.picture_as_pdf, color: primaryColor, size: 22),
+              ),
+              const SizedBox(width: AppSpacing.md),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      doc.boletaDisplayTitle,
+                      style: TextStyle(
+                        fontFamily: AppTypography.fontDisplay,
+                        fontWeight: FontWeight.w600,
+                        fontSize: 14,
+                        color: isDark
+                            ? AppColors.textPrimaryDark
+                            : AppColors.textPrimaryLight,
+                      ),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      doc.nseman == '0'
+                          ? '${doc.monthName} ${doc.cannos}'
+                          : 'Semana ${doc.semana ?? doc.nseman} · ${doc.monthName} ${doc.cannos}',
+                      style: TextStyle(
+                        fontFamily: AppTypography.fontBody,
+                        fontSize: 12,
+                        color: isDark
+                            ? AppColors.textSecondaryDark
+                            : AppColors.textSecondaryLight,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
+                ),
+              ),
+              Icon(
+                Icons.chevron_right,
+                color: isDark ? AppColors.secondary : AppColors.neutral,
+              ),
+            ],
           ),
         );
       },
     );
   }
 }
+

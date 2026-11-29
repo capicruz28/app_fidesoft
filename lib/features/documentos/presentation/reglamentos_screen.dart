@@ -2,6 +2,14 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../../core/providers/user_provider.dart';
+import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_radius.dart';
+import '../../../core/theme/app_spacing.dart';
+import '../../../core/theme/app_typography.dart';
+import '../../../core/widgets/app_card.dart';
+import '../../../core/widgets/app_empty_state.dart';
+import '../../../core/widgets/app_loading.dart';
+import '../../../core/widgets/app_section_header.dart';
 import '../../../data/services/document_service.dart';
 import '../../../data/services/auth_service.dart';
 import 'pdf_viewer_screen.dart';
@@ -12,7 +20,7 @@ class ReglamentosScreen extends StatefulWidget {
   
   const ReglamentosScreen({
     super.key, 
-    this.primaryColor = const Color(0xFF9B59B6),
+    this.primaryColor = AppColors.primary,
     this.title = 'Reglamentos',
   });
 
@@ -100,10 +108,13 @@ class _ReglamentosScreenState extends State<ReglamentosScreen> {
   }
 
   void _showSnackBar(String message, Color color) {
+    final mapped = color == Colors.green
+        ? AppColors.success
+        : (color == Colors.red ? AppColors.error : color);
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(message),
-        backgroundColor: color,
+        backgroundColor: mapped,
         duration: const Duration(seconds: 2),
       ),
     );
@@ -115,49 +126,126 @@ class _ReglamentosScreenState extends State<ReglamentosScreen> {
     final dynamicAppBarColor = arguments?['primaryColor'] as Color? ?? widget.primaryColor;
     final String screenTitle = arguments?['title'] as String? ?? widget.title;
     final primaryColor = dynamicAppBarColor;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Scaffold(
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(
-        title: Text(screenTitle),
+        title: Text(
+          screenTitle,
+          style: const TextStyle(
+            fontFamily: AppTypography.fontDisplay,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
         backgroundColor: primaryColor,
         foregroundColor: Colors.white,
+        elevation: 0,
         actions: [
           IconButton(
-            icon: const Icon(Icons.refresh),
+            icon: const Icon(Icons.refresh_rounded),
             onPressed: _isLoading ? null : _loadReglamentos,
             tooltip: 'Actualizar',
           ),
         ],
       ),
-      body: _buildReglamentosList(primaryColor),
+      body: _buildReglamentosList(primaryColor, isDark),
+    );
+  }
+
+  Widget _buildDocTile(
+    Map<String, dynamic> item,
+    Color primaryColor,
+    bool isDark,
+  ) {
+    final title =
+        item['descripcion'] ?? item['nombre_archivo'] ?? 'Reglamento';
+    final fileName = item['nombre_archivo']?.toString();
+    final showSubtitle =
+        fileName != null && fileName != item['descripcion']?.toString();
+
+    return AppCard(
+      margin: const EdgeInsets.only(bottom: AppSpacing.sm),
+      onTap: _isLoading ? null : () => _viewReglamentoPdf(item, primaryColor),
+      child: Row(
+        children: [
+          Container(
+            width: 44,
+            height: 44,
+            decoration: BoxDecoration(
+              color: primaryColor.withValues(alpha: isDark ? 0.22 : 0.12),
+              borderRadius: AppRadius.mdAll,
+            ),
+            child: Icon(Icons.rule_folder_rounded, color: primaryColor, size: 22),
+          ),
+          const SizedBox(width: AppSpacing.md),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title.toString(),
+                  style: TextStyle(
+                    fontFamily: AppTypography.fontDisplay,
+                    fontWeight: FontWeight.w600,
+                    fontSize: 14,
+                    color: isDark
+                        ? AppColors.textPrimaryDark
+                        : AppColors.textPrimaryLight,
+                  ),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                if (showSubtitle) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    fileName,
+                    style: TextStyle(
+                      fontFamily: AppTypography.fontBody,
+                      fontSize: 12,
+                      color: isDark
+                          ? AppColors.textSecondaryDark
+                          : AppColors.textSecondaryLight,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ],
+              ],
+            ),
+          ),
+          Icon(
+            Icons.chevron_right,
+            color: isDark ? AppColors.secondary : AppColors.neutral,
+          ),
+        ],
+      ),
     );
   }
   
-  Widget _buildReglamentosList(Color primaryColor) {
+  Widget _buildReglamentosList(Color primaryColor, bool isDark) {
     if (_isLoading && _reglamentos.isEmpty) {
-      return const Center(child: CircularProgressIndicator());
+      return const AppLoading(message: 'Cargando reglamentos...');
     }
 
     if (_reglamentos.isEmpty) {
-      return Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(Icons.rule_folder, size: 60, color: Colors.grey.shade400),
-            const SizedBox(height: 10),
-            Text(
-              'No se encontraron reglamentos.',
-              style: TextStyle(color: Colors.grey.shade600),
-              textAlign: TextAlign.center,
-            ),
-          ],
-        ),
+      return AppEmptyState(
+        icon: Icons.rule_folder_outlined,
+        title: 'Sin reglamentos',
+        message: 'No se encontraron reglamentos.',
+        actionLabel: 'Actualizar',
+        onAction: _isLoading ? null : _loadReglamentos,
       );
     }
     
     if (_reglamentosByType.isNotEmpty && _reglamentosByType.length > 1) {
       return ListView.builder(
-        padding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 8.0),
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.screenHorizontal,
+          AppSpacing.sm,
+          AppSpacing.screenHorizontal,
+          AppSpacing.xl,
+        ),
         itemCount: _reglamentosByType.length,
         itemBuilder: (context, groupIndex) {
           final tipoKey = _reglamentosByType.keys.elementAt(groupIndex);
@@ -166,48 +254,11 @@ class _ReglamentosScreenState extends State<ReglamentosScreen> {
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 8.0, horizontal: 4.0),
-                child: Text(
-                  tipoKey,
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.bold,
-                    color: primaryColor,
-                  ),
-                ),
+              AppSectionHeader(
+                title: tipoKey,
+                padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
               ),
-              ...items.map((item) => Card(
-                elevation: 2,
-                margin: const EdgeInsets.only(bottom: 8),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: ListTile(
-                  contentPadding: const EdgeInsets.symmetric(vertical: 8, horizontal: 12),
-                  leading: CircleAvatar(
-                    backgroundColor: primaryColor.withOpacity(0.1),
-                    radius: 24,
-                    child: Icon(Icons.rule_folder, color: primaryColor, size: 18),
-                  ),
-                  title: Text(
-                    item['descripcion'] ?? item['nombre_archivo'] ?? 'Reglamento',
-                    style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  subtitle: item['nombre_archivo'] != null && item['nombre_archivo'] != item['descripcion']
-                      ? Text(
-                          item['nombre_archivo'],
-                          style: TextStyle(color: Colors.grey.shade600, fontSize: 11),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        )
-                      : null,
-                  trailing: const Icon(Icons.arrow_forward_ios, size: 14, color: Colors.grey),
-                  onTap: _isLoading ? null : () => _viewReglamentoPdf(item, primaryColor),
-                ),
-              )),
+              ...items.map((item) => _buildDocTile(item, primaryColor, isDark)),
             ],
           );
         },
@@ -215,41 +266,16 @@ class _ReglamentosScreenState extends State<ReglamentosScreen> {
     }
     
     return ListView.builder(
-      padding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 8.0),
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.screenHorizontal,
+        AppSpacing.sm,
+        AppSpacing.screenHorizontal,
+        AppSpacing.xl,
+      ),
       itemCount: _reglamentos.length,
       itemBuilder: (context, index) {
         final item = _reglamentos[index];
-        return Card(
-          elevation: 2,
-          margin: const EdgeInsets.only(bottom: 8),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: ListTile(
-            contentPadding: const EdgeInsets.symmetric(vertical: 8, horizontal: 12),
-            leading: CircleAvatar(
-              backgroundColor: primaryColor.withOpacity(0.1),
-              radius: 24,
-              child: Icon(Icons.rule_folder, color: primaryColor, size: 18),
-            ),
-            title: Text(
-              item['descripcion'] ?? item['nombre_archivo'] ?? 'Reglamento',
-              style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-            ),
-            subtitle: item['nombre_archivo'] != null && item['nombre_archivo'] != item['descripcion']
-                ? Text(
-                    item['nombre_archivo'],
-                    style: TextStyle(color: Colors.grey.shade600, fontSize: 11),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  )
-                : null,
-            trailing: const Icon(Icons.arrow_forward_ios, size: 14, color: Colors.grey),
-            onTap: _isLoading ? null : () => _viewReglamentoPdf(item, primaryColor),
-          ),
-        );
+        return _buildDocTile(item, primaryColor, isDark);
       },
     );
   }

@@ -1,107 +1,97 @@
 // lib/features/documentos/presentation/documentos_empresa_screen.dart
 import 'package:flutter/material.dart';
 
+import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_spacing.dart';
+import '../../../core/theme/app_typography.dart';
+import '../../../core/widgets/app_submodule_tile.dart';
+
 class DocumentosEmpresaScreen extends StatelessWidget {
   const DocumentosEmpresaScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
-    // 1. Recibir los argumentos pasados por la ruta (color y título)
-    final args = ModalRoute.of(context)!.settings.arguments as Map<String, dynamic>?;
-    
-    final String moduleTitle = args?['title'] as String? ?? 'Documentos Empresa';
-    final Color primaryColor = args?['primaryColor'] as Color? ?? const Color(0xFF9B59B6);
-    const Color appBarForeground = Colors.white; 
-    
-    // Calculamos un color de acento contrastante para el cuerpo
-    final Color accentColor = Color.lerp(primaryColor, Colors.black, 0.45)!;
+    final args =
+        ModalRoute.of(context)!.settings.arguments as Map<String, dynamic>?;
+
+    final String moduleTitle =
+        args?['title'] as String? ?? 'Documentos Empresa';
+    final Color primaryColor =
+        args?['primaryColor'] as Color? ?? AppColors.primary;
 
     return Scaffold(
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(
-        title: Text(moduleTitle),
-        backgroundColor: primaryColor, // COLOR DINÁMICO
-        foregroundColor: appBarForeground, 
-        iconTheme: const IconThemeData(color: appBarForeground), 
-        elevation: 4,
-        shadowColor: primaryColor.withOpacity(0.5),
+        title: Text(
+          moduleTitle,
+          style: const TextStyle(
+            fontFamily: AppTypography.fontDisplay,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        backgroundColor: primaryColor,
+        foregroundColor: Colors.white,
+        iconTheme: const IconThemeData(color: Colors.white),
+        elevation: 0,
       ),
       body: ListView(
-        padding: const EdgeInsets.all(16.0),
+        padding: const EdgeInsets.all(AppSpacing.screenHorizontal),
         children: <Widget>[
-          // Submódulo 1: Reglamentos
-          _buildSubmoduleTile(
-            context,
-            title: 'Reglamentos',
-            subtitle: 'Consulta los reglamentos internos y políticas de la empresa.',
-            icon: Icons.rule_folder,
-            route: '/documentos-empresa/reglamentos',
-            color: primaryColor,
-            accentColor: accentColor,
-            arguments: {
-              'primaryColor': primaryColor,
-              'title': 'Reglamentos',
-            }
+          Text(
+            'Selecciona un tipo de documento',
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  fontFamily: AppTypography.fontBody,
+                ),
           ),
-          const SizedBox(height: 15),
-
-          // Submódulo 2: Avisos
-          _buildSubmoduleTile(
-            context,
+          const SizedBox(height: AppSpacing.md),
+          AppSubmoduleTile(
+            title: 'Reglamentos',
+            subtitle:
+                'Consulta los reglamentos internos y políticas de la empresa.',
+            icon: Icons.rule_folder_rounded,
+            accentColor: primaryColor,
+            onTap: () {
+              Navigator.pushNamed(
+                context,
+                '/documentos-empresa/reglamentos',
+                arguments: {
+                  'primaryColor': primaryColor,
+                  'title': 'Reglamentos',
+                },
+              );
+            },
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          AppSubmoduleTile(
             title: 'Avisos',
-            subtitle: 'Revisa los avisos y comunicados importantes de la empresa.',
-            icon: Icons.announcement,
-            route: '/documentos-empresa/avisos',
-            color: primaryColor,
-            accentColor: accentColor,
-            arguments: {
-              'primaryColor': primaryColor,
-              'title': 'Avisos',
-            }
+            subtitle:
+                'Revisa los avisos y comunicados importantes de la empresa.',
+            icon: Icons.campaign_rounded,
+            accentColor: primaryColor,
+            onTap: () {
+              Navigator.pushNamed(
+                context,
+                '/documentos-empresa/avisos',
+                arguments: {
+                  'primaryColor': primaryColor,
+                  'title': 'Avisos',
+                },
+              );
+            },
+          ),
+          const SizedBox(height: AppSpacing.xl),
+          Text(
+            'Los documentos corporativos se consultan desde el repositorio oficial.',
+            style: TextStyle(
+              fontFamily: AppTypography.fontBody,
+              fontSize: 12,
+              color: Theme.of(context).brightness == Brightness.dark
+                  ? AppColors.textSecondaryDark
+                  : AppColors.textSecondaryLight,
+            ),
           ),
         ],
-      ),
-    );
-  }
-
-  // Helper para los Sub-módulos (Se mantiene el estilo para consistencia)
-  Widget _buildSubmoduleTile(BuildContext context, {
-    required String title, 
-    required String subtitle, 
-    required IconData icon, 
-    required String route, 
-    required Color color,
-    required Color accentColor,
-    Map<String, dynamic>? arguments, // Nuevo parámetro para argumentos
-  }) {
-    final isDarkMode = Theme.of(context).brightness == Brightness.dark;
-
-    return Card(
-      elevation: 4,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
-      child: ListTile(
-        contentPadding: const EdgeInsets.all(15),
-        leading: Container(
-          padding: const EdgeInsets.all(8),
-          decoration: BoxDecoration(
-            color: color.withOpacity(0.15),
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: color.withOpacity(0.5)),
-          ),
-          child: Icon(icon, size: 28, color: accentColor), 
-        ),
-        title: Text(
-          title, 
-          style: TextStyle(
-            fontWeight: FontWeight.bold,
-            color: isDarkMode ? Colors.white : Colors.black87,
-          )
-        ),
-        subtitle: Text(subtitle),
-        trailing: Icon(Icons.arrow_forward_ios, size: 16, color: accentColor),
-        onTap: () {
-          // Pasamos los argumentos a la ruta
-          Navigator.pushNamed(context, route, arguments: arguments);
-        },
       ),
     );
   }

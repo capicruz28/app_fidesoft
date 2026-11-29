@@ -1,15 +1,20 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../../core/theme/theme_provider.dart';
-import '../../../core/providers/user_provider.dart'; // <-- Importado
-import '../../../core/storage/device_token_storage.dart';
-import '../../../core/utils/device_info_helper.dart';
+import '../../../core/providers/user_provider.dart';
 import '../../../data/services/auth_service.dart';
-import '../../../data/services/marcaciones_service.dart';
 import '../../../data/services/vacaciones_permisos_service.dart';
+import '../../marcaciones/presentation/marcaciones_entry.dart';
 
 class DashboardScreen extends StatefulWidget {
-  const DashboardScreen({super.key});
+  /// Cuando es true (pestaña Módulos del shell), no muestra drawer
+  /// ni AppBar de home; solo el grid de módulos con su lógica intacta.
+  const DashboardScreen({
+    super.key,
+    this.embeddedInShell = false,
+  });
+
+  final bool embeddedInShell;
 
   @override
   State<DashboardScreen> createState() => _DashboardScreenState();
@@ -51,140 +56,20 @@ class _DashboardScreenState extends State<DashboardScreen> {
     }
   }
 
-  void _showBlockingLoader(BuildContext context, String message) {
-    showDialog<void>(
-      context: context,
-      barrierDismissible: false,
-      builder: (_) => AlertDialog(
-        content: Row(
-          children: [
-            const SizedBox(
-              height: 22,
-              width: 22,
-              child: CircularProgressIndicator(strokeWidth: 3),
-            ),
-            const SizedBox(width: 16),
-            Expanded(child: Text(message)),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Future<void> _navegarAMarcaciones(
-    BuildContext context, {
-    required String title,
-    required Color primaryColor,
-  }) async {
-    final marcacionesService = MarcacionesService();
-    final navigationArgs = {
-      'title': title,
-      'primaryColor': primaryColor,
-      'iconColor': Colors.white,
-    };
-
-    _showBlockingLoader(context, 'Verificando dispositivo...');
-
-    try {
-      final token = await DeviceTokenStorage.getOrCreate();
-      final registrado = await marcacionesService.verificarDispositivo(token);
-
-      if (!context.mounted) return;
-      Navigator.of(context, rootNavigator: true).pop();
-
-      if (registrado) {
-        await Navigator.pushNamed(
-          context,
-          '/marcaciones',
-          arguments: navigationArgs,
-        );
-        return;
-      }
-
-      final continuar = await showDialog<bool>(
-        context: context,
-        builder: (dialogContext) => AlertDialog(
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
-          ),
-          title: const Row(
-            children: [
-              Icon(Icons.phonelink_setup, color: Color(0xFF2E7D32)),
-              SizedBox(width: 12),
-              Expanded(child: Text('Registrar dispositivo')),
-            ],
-          ),
-          content: const Text(
-            'Se registrará este dispositivo para tus marcaciones remotas. ¿Deseas continuar?',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext, false),
-              child: const Text('Cancelar'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(dialogContext, true),
-              style: FilledButton.styleFrom(
-                backgroundColor: const Color(0xFF2E7D32),
-              ),
-              child: const Text('Continuar'),
-            ),
-          ],
-        ),
-      );
-
-      if (continuar != true || !context.mounted) return;
-
-      _showBlockingLoader(context, 'Registrando dispositivo...');
-
-      try {
-        final modelo = await DeviceInfoHelper.obtenerModeloDispositivo();
-        await marcacionesService.registrarDispositivo(token, modelo);
-
-        if (!context.mounted) return;
-        Navigator.of(context, rootNavigator: true).pop();
-
-        await Navigator.pushNamed(
-          context,
-          '/marcaciones',
-          arguments: navigationArgs,
-        );
-      } catch (e) {
-        if (!context.mounted) return;
-        Navigator.of(context, rootNavigator: true).pop();
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Error: $e'),
-            backgroundColor: Colors.red,
-          ),
-        );
-      }
-    } catch (e) {
-      if (!context.mounted) return;
-      Navigator.of(context, rootNavigator: true).pop();
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Error: $e'),
-          backgroundColor: Colors.red,
-        ),
-      );
-    }
-  }
-
-  // Lista de módulos reorganizados
+  // Lista de módulos (métricas hardcodeadas retiradas en Fase 3).
   final List<Map<String, dynamic>> modules = const [
     // 1. Mis Documentos
     {
       'title': 'Mis Documentos',
-      'subtitle': 'Última Boleta: 01/Oct',
+      'subtitle': 'Boletas, certificados y otros',
       'icon': Icons.description,
-      'metric': 'Últ.',
-      'unit': 'Boleta 01/Oct',
+      'metric': '',
+      'unit': '',
       'route': '/documentos',
       'color1': Color(0xFF8B80C1),
       'color2': Color(0xFFA69EDB),
     },
-    // 2. Documentos Empresa (NUEVO)
+    // 2. Documentos Empresa
     {
       'title': 'Documentos Empresa',
       'subtitle': 'Reglamentos y avisos',
@@ -200,8 +85,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
       'title': 'Vacaciones',
       'subtitle': 'Gestión de vacaciones',
       'icon': Icons.beach_access,
-      'metric': '15',
-      'unit': 'días pendientes',
+      'metric': '',
+      'unit': '',
       'route': '/vacaciones',
       'color1': Color(0xFFFF8282),
       'color2': Color(0xFFFFAA99),
@@ -209,10 +94,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
     // 4. Permisos
     {
       'title': 'Permisos',
-      'subtitle': 'Solicitudes en cola',
+      'subtitle': 'Solicitudes de permisos',
       'icon': Icons.date_range,
-      'metric': '2',
-      'unit': 'en cola',
+      'metric': '',
+      'unit': '',
       'route': '/permisos',
       'color1': Color(0xFF6A7EFF),
       'color2': Color(0xFF99AAFF),
@@ -228,7 +113,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       'color1': Color(0xFF2E7D32),
       'color2': Color(0xFF66BB6A),
     },
-    // 6. Directorio (antes Trabajadores)
+    // 6. Directorio
     {
       'title': 'Directorio',
       'subtitle': 'Gestión de trabajadores',
@@ -239,7 +124,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       'color1': Color(0xFF4CCB9E),
       'color2': Color(0xFF99EECC),
     },
-    // 6. Mis Datos (al final, color suave distinto)
+    // 7. Mis Datos
     {
       'title': 'Mis Datos',
       'subtitle': 'Detalle del usuario',
@@ -359,17 +244,25 @@ class _DashboardScreenState extends State<DashboardScreen> {
   @override
   Widget build(BuildContext context) {
     final isDarkMode = Theme.of(context).brightness == Brightness.dark;
+    final embedded = widget.embeddedInShell;
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('FIDESOFT'),
+        title: Text(embedded ? 'Módulos' : 'FIDESOFT'),
         elevation: 0,
-        backgroundColor: isDarkMode ? Colors.grey.shade900 : Colors.white,
-        foregroundColor: isDarkMode ? Colors.white : Colors.black87,
+        automaticallyImplyLeading: !embedded,
+        backgroundColor: embedded
+            ? null
+            : (isDarkMode ? Colors.grey.shade900 : Colors.white),
+        foregroundColor: embedded
+            ? null
+            : (isDarkMode ? Colors.white : Colors.black87),
       ),
-      drawer: _buildDrawer(context),
+      drawer: embedded ? null : _buildDrawer(context),
       body: _buildModuleGrid(context),
-      backgroundColor: isDarkMode ? Colors.grey.shade900 : Colors.grey.shade50,
+      backgroundColor: embedded
+          ? Theme.of(context).scaffoldBackgroundColor
+          : (isDarkMode ? Colors.grey.shade900 : Colors.grey.shade50),
     );
   }
 
@@ -444,7 +337,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     return InkWell(
       onTap: () async {
         if (route == '/marcaciones') {
-          await _navegarAMarcaciones(
+          await openMarcacionesEntry(
             context,
             title: title,
             primaryColor: cardColor1,
@@ -620,37 +513,43 @@ class _DashboardScreenState extends State<DashboardScreen> {
                         ],
                       ),
 
-                      // Parte inferior: Métrica
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.baseline,
-                        textBaseline: TextBaseline.alphabetic,
-                        children: [
-                          Text(
-                            metric,
-                            style: const TextStyle(
-                              fontSize: 22,
-                              fontWeight: FontWeight.w900,
-                              color: Colors.white,
-                              letterSpacing: -1,
-                              height: 1.0,
-                            ),
-                          ),
-                          const SizedBox(width: 3),
-                          Flexible(
-                            child: Text(
-                              unit,
-                              style: TextStyle(
-                                fontSize: 9,
-                                fontWeight: FontWeight.w600,
-                                color: Colors.white.withOpacity(0.85),
-                                height: 1.2,
+                      // Métrica solo si hay valor real (no hardcode).
+                      if (metric.trim().isNotEmpty || unit.trim().isNotEmpty)
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.baseline,
+                          textBaseline: TextBaseline.alphabetic,
+                          children: [
+                            if (metric.trim().isNotEmpty)
+                              Text(
+                                metric,
+                                style: const TextStyle(
+                                  fontSize: 22,
+                                  fontWeight: FontWeight.w900,
+                                  color: Colors.white,
+                                  letterSpacing: -1,
+                                  height: 1.0,
+                                ),
                               ),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                        ],
-                      ),
+                            if (metric.trim().isNotEmpty)
+                              const SizedBox(width: 3),
+                            if (unit.trim().isNotEmpty)
+                              Flexible(
+                                child: Text(
+                                  unit,
+                                  style: TextStyle(
+                                    fontSize: 9,
+                                    fontWeight: FontWeight.w600,
+                                    color: Colors.white.withOpacity(0.85),
+                                    height: 1.2,
+                                  ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                          ],
+                        )
+                      else
+                        const SizedBox(height: 8),
                     ],
                   ),
                 ),

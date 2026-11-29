@@ -1,7 +1,15 @@
 // lib/features/vacaciones/presentation/detalle_solicitud_screen.dart
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/app_radius.dart';
+import '../../../../core/theme/app_spacing.dart';
+import '../../../../core/theme/app_typography.dart';
 import '../../../../core/theme/module_theme.dart';
+import '../../../../core/widgets/app_card.dart';
+import '../../../../core/widgets/app_loading.dart';
+import '../../../../core/widgets/app_section_header.dart';
+import '../../../../core/widgets/app_status_tag.dart';
 import '../../../../data/models/solicitud_model.dart';
 import '../../../../data/services/vacaciones_permisos_service.dart';
 
@@ -80,167 +88,194 @@ class _DetalleSolicitudScreenState extends State<DetalleSolicitudScreen> {
     }
   }
 
-  Color _getEstadoColor(String estado) {
-    switch (estado) {
-      case 'A':
-        return Colors.green;
-      case 'R':
-        return Colors.red;
-      case 'N':
-        return Colors.grey;
-      case 'P':
-      default:
-        return Colors.orange;
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final solicitud = _solicitudCompleta ?? widget.solicitud;
     final primaryColor = widget.primaryColor ??
         ModuleTheme.primaryForTipo(solicitud.tipoSolicitud);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Scaffold(
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(
-        title: Text('Detalle de ${solicitud.tipoSolicitudTexto}'),
+        title: Text(
+          'Detalle de ${solicitud.tipoSolicitudTexto}',
+          style: const TextStyle(
+            fontFamily: AppTypography.fontDisplay,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
         backgroundColor: primaryColor,
         foregroundColor: Colors.white,
+        elevation: 0,
       ),
       body: _isLoading
-          ? const Center(child: CircularProgressIndicator())
+          ? const AppLoading(message: 'Cargando detalle...')
           : SingleChildScrollView(
-              padding: const EdgeInsets.all(16.0),
+              padding: const EdgeInsets.all(AppSpacing.screenHorizontal),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // Card de Información General
-                  Card(
-                    child: Padding(
-                      padding: const EdgeInsets.all(16.0),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Text(
+                  AppCard(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Expanded(
+                              child: Text(
                                 solicitud.tipoSolicitudTexto,
-                                style: const TextStyle(
-                                  fontSize: 20,
-                                  fontWeight: FontWeight.bold,
+                                style: TextStyle(
+                                  fontFamily: AppTypography.fontDisplay,
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.w700,
+                                  color: isDark
+                                      ? AppColors.textPrimaryDark
+                                      : AppColors.textPrimaryLight,
                                 ),
                               ),
-                              Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                                decoration: BoxDecoration(
-                                  color: _getEstadoColor(solicitud.estado).withOpacity(0.2),
-                                  borderRadius: BorderRadius.circular(20),
-                                  border: Border.all(
-                                    color: _getEstadoColor(solicitud.estado),
-                                    width: 1,
-                                  ),
-                                ),
-                                child: Text(
-                                  solicitud.estadoTexto,
-                                  style: TextStyle(
-                                    color: _getEstadoColor(solicitud.estado),
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                          if (solicitud.nombrePermiso != null) ...[
-                            const SizedBox(height: 8),
-                            Text(
-                              'Tipo: ${solicitud.nombrePermiso}',
-                              style: TextStyle(color: Colors.grey[700]),
+                            ),
+                            AppStatusTag(
+                              label: solicitud.estadoTexto,
+                              estado: solicitud.estado,
                             ),
                           ],
-                          const SizedBox(height: 16),
-                          _buildInfoRow(
-                            Icons.person,
-                            'Trabajador',
-                            solicitud.nombreTrabajador ?? solicitud.codigoTrabajador,
-                          ),
+                        ),
+                        if (solicitud.nombrePermiso != null) ...[
                           const SizedBox(height: 8),
-                          _buildInfoRow(
-                            Icons.calendar_today,
-                            'Fecha Inicio',
-                            DateFormat('dd/MM/yyyy', 'es').format(solicitud.fechaInicio),
-                          ),
-                          const SizedBox(height: 8),
-                          _buildInfoRow(
-                            Icons.calendar_today,
-                            'Fecha Fin',
-                            DateFormat('dd/MM/yyyy', 'es').format(solicitud.fechaFin),
-                          ),
-                          const SizedBox(height: 8),
-                          _buildInfoRow(
-                            Icons.calculate,
-                            'Días Solicitados',
-                            '${solicitud.diasSolicitados?.toStringAsFixed(1) ?? '0'} días',
-                          ),
-                          if (solicitud.observacion != null && solicitud.observacion!.isNotEmpty) ...[
-                            const SizedBox(height: 16),
-                            const Divider(),
-                            const SizedBox(height: 8),
-                            const Text(
-                              'Observaciones',
-                              style: TextStyle(
-                                fontWeight: FontWeight.bold,
-                                fontSize: 16,
-                              ),
+                          Text(
+                            'Tipo: ${solicitud.nombrePermiso}',
+                            style: TextStyle(
+                              fontFamily: AppTypography.fontBody,
+                              color: isDark
+                                  ? AppColors.textSecondaryDark
+                                  : AppColors.textSecondaryLight,
                             ),
-                            const SizedBox(height: 8),
-                            Text(solicitud.observacion!),
-                          ],
-                          if (solicitud.motivo != null && solicitud.motivo!.isNotEmpty) ...[
-                            const SizedBox(height: 16),
-                            const Divider(),
-                            const SizedBox(height: 8),
-                            const Text(
-                              'Motivo',
-                              style: TextStyle(
-                                fontWeight: FontWeight.bold,
-                                fontSize: 16,
-                              ),
-                            ),
-                            const SizedBox(height: 8),
-                            Text(solicitud.motivo!),
-                          ],
+                          ),
                         ],
-                      ),
+                        const SizedBox(height: AppSpacing.md),
+                        _buildInfoRow(
+                          Icons.person,
+                          'Trabajador',
+                          solicitud.nombreTrabajador ??
+                              solicitud.codigoTrabajador,
+                          isDark,
+                        ),
+                        const SizedBox(height: 8),
+                        _buildInfoRow(
+                          Icons.calendar_today,
+                          'Fecha Inicio',
+                          DateFormat('dd/MM/yyyy', 'es')
+                              .format(solicitud.fechaInicio),
+                          isDark,
+                        ),
+                        const SizedBox(height: 8),
+                        _buildInfoRow(
+                          Icons.calendar_today,
+                          'Fecha Fin',
+                          DateFormat('dd/MM/yyyy', 'es')
+                              .format(solicitud.fechaFin),
+                          isDark,
+                        ),
+                        const SizedBox(height: 8),
+                        _buildInfoRow(
+                          Icons.calculate,
+                          'Días Solicitados',
+                          '${solicitud.diasSolicitados?.toStringAsFixed(1) ?? '0'} días',
+                          isDark,
+                        ),
+                        if (solicitud.observacion != null &&
+                            solicitud.observacion!.isNotEmpty) ...[
+                          const SizedBox(height: AppSpacing.md),
+                          Divider(
+                            color: isDark
+                                ? AppColors.borderDark
+                                : AppColors.borderLight,
+                          ),
+                          const SizedBox(height: AppSpacing.sm),
+                          Text(
+                            'Observaciones',
+                            style: TextStyle(
+                              fontFamily: AppTypography.fontDisplay,
+                              fontWeight: FontWeight.w700,
+                              fontSize: 15,
+                              color: isDark
+                                  ? AppColors.textPrimaryDark
+                                  : AppColors.textPrimaryLight,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            solicitud.observacion!,
+                            style: TextStyle(
+                              fontFamily: AppTypography.fontBody,
+                              color: isDark
+                                  ? AppColors.textSecondaryDark
+                                  : AppColors.textSecondaryLight,
+                            ),
+                          ),
+                        ],
+                        if (solicitud.motivo != null &&
+                            solicitud.motivo!.isNotEmpty) ...[
+                          const SizedBox(height: AppSpacing.md),
+                          Divider(
+                            color: isDark
+                                ? AppColors.borderDark
+                                : AppColors.borderLight,
+                          ),
+                          const SizedBox(height: AppSpacing.sm),
+                          Text(
+                            'Motivo',
+                            style: TextStyle(
+                              fontFamily: AppTypography.fontDisplay,
+                              fontWeight: FontWeight.w700,
+                              fontSize: 15,
+                              color: isDark
+                                  ? AppColors.textPrimaryDark
+                                  : AppColors.textPrimaryLight,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            solicitud.motivo!,
+                            style: TextStyle(
+                              fontFamily: AppTypography.fontBody,
+                              color: isDark
+                                  ? AppColors.textSecondaryDark
+                                  : AppColors.textSecondaryLight,
+                            ),
+                          ),
+                        ],
+                      ],
                     ),
                   ),
-                  const SizedBox(height: 16),
-
-                  // Card de Flujo de Aprobación
-                  Card(
-                    child: Padding(
-                      padding: const EdgeInsets.all(16.0),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text(
-                            'Flujo de Aprobación',
+                  const SizedBox(height: AppSpacing.md),
+                  AppSectionHeader(
+                    title: 'Flujo de Aprobación',
+                    padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                  ),
+                  AppCard(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (solicitud.aprobaciones == null ||
+                            solicitud.aprobaciones!.isEmpty)
+                          Text(
+                            'No hay aprobaciones registradas',
                             style: TextStyle(
-                              fontSize: 18,
-                              fontWeight: FontWeight.bold,
+                              fontFamily: AppTypography.fontBody,
+                              color: isDark
+                                  ? AppColors.textSecondaryDark
+                                  : AppColors.textSecondaryLight,
                             ),
+                          )
+                        else
+                          ...solicitud.aprobaciones!.map(
+                            (aprobacion) =>
+                                _buildAprobacionItem(aprobacion, isDark),
                           ),
-                          const SizedBox(height: 16),
-                          if (solicitud.aprobaciones == null || solicitud.aprobaciones!.isEmpty)
-                            const Text(
-                              'No hay aprobaciones registradas',
-                              style: TextStyle(color: Colors.grey),
-                            )
-                          else
-                            ...solicitud.aprobaciones!.map((aprobacion) {
-                              return _buildAprobacionItem(aprobacion);
-                            }),
-                        ],
-                      ),
+                      ],
                     ),
                   ),
                 ],
@@ -249,10 +284,21 @@ class _DetalleSolicitudScreenState extends State<DetalleSolicitudScreen> {
     );
   }
 
-  Widget _buildInfoRow(IconData icon, String label, String value) {
+  Widget _buildInfoRow(
+    IconData icon,
+    String label,
+    String value,
+    bool isDark,
+  ) {
     return Row(
       children: [
-        Icon(icon, size: 20, color: Colors.grey[600]),
+        Icon(
+          icon,
+          size: 20,
+          color: isDark
+              ? AppColors.textSecondaryDark
+              : AppColors.textSecondaryLight,
+        ),
         const SizedBox(width: 12),
         Expanded(
           child: Column(
@@ -261,15 +307,22 @@ class _DetalleSolicitudScreenState extends State<DetalleSolicitudScreen> {
               Text(
                 label,
                 style: TextStyle(
+                  fontFamily: AppTypography.fontBody,
                   fontSize: 12,
-                  color: Colors.grey[600],
+                  color: isDark
+                      ? AppColors.textSecondaryDark
+                      : AppColors.textSecondaryLight,
                 ),
               ),
               Text(
                 value,
-                style: const TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w500,
+                style: TextStyle(
+                  fontFamily: AppTypography.fontDisplay,
+                  fontSize: 15,
+                  fontWeight: FontWeight.w600,
+                  color: isDark
+                      ? AppColors.textPrimaryDark
+                      : AppColors.textPrimaryLight,
                 ),
               ),
             ],
@@ -279,7 +332,7 @@ class _DetalleSolicitudScreenState extends State<DetalleSolicitudScreen> {
     );
   }
 
-  Widget _buildAprobacionItem(AprobacionModel aprobacion) {
+  Widget _buildAprobacionItem(AprobacionModel aprobacion, bool isDark) {
     final isAprobado = aprobacion.estaAprobado;
     final isRechazado = aprobacion.estaRechazado;
 
@@ -288,26 +341,26 @@ class _DetalleSolicitudScreenState extends State<DetalleSolicitudScreen> {
     String statusText;
 
     if (isAprobado) {
-      statusColor = Colors.green;
+      statusColor = AppColors.success;
       statusIcon = Icons.check_circle;
       statusText = 'Aprobado';
     } else if (isRechazado) {
-      statusColor = Colors.red;
+      statusColor = AppColors.error;
       statusIcon = Icons.cancel;
       statusText = 'Rechazado';
     } else {
-      statusColor = Colors.orange;
+      statusColor = AppColors.warning;
       statusIcon = Icons.pending;
       statusText = 'Pendiente';
     }
 
     return Container(
-      margin: const EdgeInsets.only(bottom: 16),
-      padding: const EdgeInsets.all(12),
+      margin: const EdgeInsets.only(bottom: AppSpacing.md),
+      padding: const EdgeInsets.all(AppSpacing.sm),
       decoration: BoxDecoration(
-        border: Border.all(color: statusColor.withOpacity(0.3)),
-        borderRadius: BorderRadius.circular(8),
-        color: statusColor.withOpacity(0.05),
+        border: Border.all(color: statusColor.withValues(alpha: 0.35)),
+        borderRadius: AppRadius.mdAll,
+        color: statusColor.withValues(alpha: isDark ? 0.14 : 0.06),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -317,7 +370,7 @@ class _DetalleSolicitudScreenState extends State<DetalleSolicitudScreen> {
               Container(
                 padding: const EdgeInsets.all(8),
                 decoration: BoxDecoration(
-                  color: statusColor.withOpacity(0.2),
+                  color: statusColor.withValues(alpha: 0.2),
                   shape: BoxShape.circle,
                 ),
                 child: Icon(statusIcon, color: statusColor, size: 20),
@@ -329,16 +382,21 @@ class _DetalleSolicitudScreenState extends State<DetalleSolicitudScreen> {
                   children: [
                     Text(
                       'Nivel ${aprobacion.nivel}',
-                      style: const TextStyle(
-                        fontWeight: FontWeight.bold,
-                        fontSize: 16,
+                      style: TextStyle(
+                        fontFamily: AppTypography.fontDisplay,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 15,
+                        color: isDark
+                            ? AppColors.textPrimaryDark
+                            : AppColors.textPrimaryLight,
                       ),
                     ),
                     Text(
                       statusText,
                       style: TextStyle(
+                        fontFamily: AppTypography.fontBody,
                         color: statusColor,
-                        fontWeight: FontWeight.w500,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
                   ],
@@ -346,31 +404,53 @@ class _DetalleSolicitudScreenState extends State<DetalleSolicitudScreen> {
               ),
             ],
           ),
-          if (aprobacion.nombreAprobador != null || aprobacion.codigoTrabajadorAprueba.isNotEmpty) ...[
+          if (aprobacion.nombreAprobador != null ||
+              aprobacion.codigoTrabajadorAprueba.isNotEmpty) ...[
             const SizedBox(height: 8),
             Text(
               'Aprobador: ${aprobacion.nombreAprobador ?? aprobacion.codigoTrabajadorAprueba}',
-              style: TextStyle(color: Colors.grey[700]),
+              style: TextStyle(
+                fontFamily: AppTypography.fontBody,
+                color: isDark
+                    ? AppColors.textSecondaryDark
+                    : AppColors.textSecondaryLight,
+              ),
             ),
           ],
           if (aprobacion.fecha != null) ...[
             const SizedBox(height: 4),
             Text(
               'Fecha: ${DateFormat('dd/MM/yyyy HH:mm', 'es').format(aprobacion.fecha!)}',
-              style: TextStyle(color: Colors.grey[600], fontSize: 12),
+              style: TextStyle(
+                fontFamily: AppTypography.fontBody,
+                color: isDark
+                    ? AppColors.textSecondaryDark
+                    : AppColors.textSecondaryLight,
+                fontSize: 12,
+              ),
             ),
           ],
-          if (aprobacion.observacion != null && aprobacion.observacion!.isNotEmpty) ...[
+          if (aprobacion.observacion != null &&
+              aprobacion.observacion!.isNotEmpty) ...[
             const SizedBox(height: 8),
             Container(
+              width: double.infinity,
               padding: const EdgeInsets.all(8),
               decoration: BoxDecoration(
-                color: Colors.grey[100],
-                borderRadius: BorderRadius.circular(4),
+                color: isDark
+                    ? AppColors.surfaceMutedDark
+                    : AppColors.surfaceMutedLight,
+                borderRadius: AppRadius.smAll,
               ),
               child: Text(
                 aprobacion.observacion!,
-                style: TextStyle(color: Colors.grey[800], fontSize: 13),
+                style: TextStyle(
+                  fontFamily: AppTypography.fontBody,
+                  color: isDark
+                      ? AppColors.textPrimaryDark
+                      : AppColors.textPrimaryLight,
+                  fontSize: 13,
+                ),
               ),
             ),
           ],

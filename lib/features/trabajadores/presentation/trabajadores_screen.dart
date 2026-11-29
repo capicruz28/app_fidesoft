@@ -1,111 +1,91 @@
 // lib/features/trabajadores/presentation/trabajadores_screen.dart
 import 'package:flutter/material.dart';
 
+import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_spacing.dart';
+import '../../../core/theme/app_typography.dart';
+import '../../../core/widgets/app_submodule_tile.dart';
+
 class TrabajadoresScreen extends StatelessWidget {
   const TrabajadoresScreen({super.key});
 
+  static const Color _moduleColor = Color(0xFF4CCB9E);
+
   @override
   Widget build(BuildContext context) {
-    // Recibir los argumentos pasados por la ruta (color y título)
     final args =
         ModalRoute.of(context)!.settings.arguments as Map<String, dynamic>?;
 
     final String moduleTitle = args?['title'] as String? ?? 'Trabajadores';
     final Color primaryColor =
-        args?['primaryColor'] as Color? ?? const Color(0xFF4CCB9E);
-    const Color appBarForeground = Colors.white;
-
-    final Color accentColor = Color.lerp(primaryColor, Colors.black, 0.45)!;
+        args?['primaryColor'] as Color? ?? _moduleColor;
 
     return Scaffold(
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(
-        title: Text(moduleTitle),
+        title: Text(
+          moduleTitle,
+          style: const TextStyle(
+            fontFamily: AppTypography.fontDisplay,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
         backgroundColor: primaryColor,
-        foregroundColor: appBarForeground,
-        iconTheme: const IconThemeData(color: appBarForeground),
-        elevation: 4,
-        shadowColor: primaryColor.withOpacity(0.5),
+        foregroundColor: Colors.white,
+        iconTheme: const IconThemeData(color: Colors.white),
+        elevation: 0,
       ),
       body: ListView(
-        padding: const EdgeInsets.all(16.0),
+        padding: const EdgeInsets.all(AppSpacing.screenHorizontal),
         children: <Widget>[
-          Padding(
-            padding: const EdgeInsets.only(bottom: 20.0),
-            child: Text(
-              'Gestión de $moduleTitle',
-              style: TextStyle(
-                fontSize: 24,
-                fontWeight: FontWeight.bold,
-                color: accentColor,
-              ),
-            ),
+          Text(
+            'Gestión de $moduleTitle',
+            style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                  fontFamily: AppTypography.fontDisplay,
+                  fontWeight: FontWeight.w700,
+                ),
           ),
-
-          // Opción: Lista de Trabajadores
-          _buildSubmoduleTile(
-            context,
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            'Selecciona una opción para continuar',
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  fontFamily: AppTypography.fontBody,
+                ),
+          ),
+          const SizedBox(height: AppSpacing.md),
+          AppSubmoduleTile(
             title: 'Trabajadores',
             subtitle:
                 'Consulta y gestiona la información de todos los trabajadores.',
-            icon: Icons.people_outline,
-            route: '/trabajadores/lista',
-            color: primaryColor,
-            accentColor: accentColor,
+            icon: Icons.people_outline_rounded,
+            accentColor: primaryColor,
+            onTap: () {
+              Navigator.pushNamed(context, '/trabajadores/lista');
+            },
           ),
-          const SizedBox(height: 15),
-
-          // Opción: Lista de Cumpleaños
-          _buildSubmoduleTile(
-            context,
+          const SizedBox(height: AppSpacing.sm),
+          AppSubmoduleTile(
             title: 'Cumpleaños',
             subtitle: 'Visualiza los trabajadores que cumplen años hoy.',
-            icon: Icons.cake,
-            route: '/trabajadores/cumpleanos',
-            color: primaryColor,
-            accentColor: accentColor,
+            icon: Icons.cake_rounded,
+            accentColor: primaryColor,
+            onTap: () {
+              Navigator.pushNamed(context, '/trabajadores/cumpleanos');
+            },
+          ),
+          const SizedBox(height: AppSpacing.xl),
+          Text(
+            'La información proviene del directorio oficial de la empresa.',
+            style: TextStyle(
+              fontFamily: AppTypography.fontBody,
+              fontSize: 12,
+              color: Theme.of(context).brightness == Brightness.dark
+                  ? AppColors.textSecondaryDark
+                  : AppColors.textSecondaryLight,
+            ),
           ),
         ],
-      ),
-    );
-  }
-
-  Widget _buildSubmoduleTile(
-    BuildContext context, {
-    required String title,
-    required String subtitle,
-    required IconData icon,
-    required String route,
-    required Color color,
-    required Color accentColor,
-  }) {
-    final isDarkMode = Theme.of(context).brightness == Brightness.dark;
-
-    return Card(
-      elevation: 4,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
-      child: ListTile(
-        contentPadding: const EdgeInsets.all(15),
-        leading: Container(
-          padding: const EdgeInsets.all(8),
-          decoration: BoxDecoration(
-            color: color.withOpacity(0.15),
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: color.withOpacity(0.5)),
-          ),
-          child: Icon(icon, size: 28, color: accentColor),
-        ),
-        title: Text(
-          title,
-          style: TextStyle(
-            fontWeight: FontWeight.bold,
-            color: isDarkMode ? Colors.white : Colors.black87,
-          ),
-        ),
-        subtitle: Text(subtitle),
-        trailing: Icon(Icons.arrow_forward_ios, size: 16, color: accentColor),
-        onTap: () {
-          Navigator.pushNamed(context, route);
-        },
       ),
     );
   }

@@ -1,6 +1,10 @@
 // lib/features/vacaciones/presentation/anular_solicitud_dialog.dart
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/app_spacing.dart';
+import '../../../../core/theme/app_typography.dart';
+import '../../../../core/widgets/app_button.dart';
 import '../../../../data/models/solicitud_model.dart';
 import '../../../../data/services/vacaciones_permisos_service.dart';
 
@@ -37,7 +41,7 @@ class _AnularSolicitudDialogState extends State<AnularSolicitudDialog> {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Debe ingresar un motivo de anulación'),
-          backgroundColor: Colors.red,
+          backgroundColor: AppColors.error,
         ),
       );
       return;
@@ -61,7 +65,7 @@ class _AnularSolicitudDialogState extends State<AnularSolicitudDialog> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('Error: $e'),
-          backgroundColor: Colors.red,
+          backgroundColor: AppColors.error,
         ),
       );
       setState(() {
@@ -72,8 +76,17 @@ class _AnularSolicitudDialogState extends State<AnularSolicitudDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
     return AlertDialog(
-      title: const Text('Anular Solicitud'),
+      backgroundColor: isDark ? AppColors.surfaceDark : AppColors.surfaceLight,
+      title: const Text(
+        'Anular Solicitud',
+        style: TextStyle(
+          fontFamily: AppTypography.fontDisplay,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
       content: SingleChildScrollView(
         child: Form(
           key: _formKey,
@@ -81,29 +94,46 @@ class _AnularSolicitudDialogState extends State<AnularSolicitudDialog> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
+              Text(
                 '¿Está seguro que desea anular esta solicitud?',
-                style: TextStyle(fontSize: 16),
+                style: TextStyle(
+                  fontFamily: AppTypography.fontBody,
+                  fontSize: 15,
+                  color: isDark
+                      ? AppColors.textPrimaryDark
+                      : AppColors.textPrimaryLight,
+                ),
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: AppSpacing.md),
               Text(
                 '${widget.solicitud.tipoSolicitudTexto}: '
                 '${DateFormat('dd/MM/yyyy', 'es').format(widget.solicitud.fechaInicio)} - '
                 '${DateFormat('dd/MM/yyyy', 'es').format(widget.solicitud.fechaFin)}',
-                style: const TextStyle(fontWeight: FontWeight.bold),
+                style: TextStyle(
+                  fontFamily: AppTypography.fontDisplay,
+                  fontWeight: FontWeight.w700,
+                  color: isDark
+                      ? AppColors.textPrimaryDark
+                      : AppColors.textPrimaryLight,
+                ),
               ),
               const SizedBox(height: 8),
               Text(
                 'Días: ${widget.solicitud.diasSolicitados?.toStringAsFixed(1) ?? '0'} días',
+                style: TextStyle(
+                  fontFamily: AppTypography.fontBody,
+                  color: isDark
+                      ? AppColors.textSecondaryDark
+                      : AppColors.textSecondaryLight,
+                ),
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: AppSpacing.md),
               TextFormField(
                 controller: _motivoController,
                 decoration: const InputDecoration(
                   labelText: 'Motivo de Anulación *',
                   hintText:
                       'Ingrese el motivo por el cual anula esta solicitud...',
-                  border: OutlineInputBorder(),
                 ),
                 maxLines: 4,
                 maxLength: 200,
@@ -119,26 +149,18 @@ class _AnularSolicitudDialogState extends State<AnularSolicitudDialog> {
         ),
       ),
       actions: [
-        TextButton(
+        AppButton(
+          label: 'Cancelar',
+          variant: AppButtonVariant.text,
+          expand: false,
           onPressed: _isLoading ? null : () => Navigator.pop(context),
-          child: const Text('Cancelar'),
         ),
-        ElevatedButton(
+        AppButton(
+          label: 'Anular',
+          variant: AppButtonVariant.danger,
+          expand: false,
+          isLoading: _isLoading,
           onPressed: _isLoading ? null : _procesarAnulacion,
-          style: ElevatedButton.styleFrom(
-            backgroundColor: Colors.red,
-            foregroundColor: Colors.white,
-          ),
-          child: _isLoading
-              ? const SizedBox(
-                  width: 20,
-                  height: 20,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2,
-                    valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
-                  ),
-                )
-              : const Text('Anular'),
         ),
       ],
     );

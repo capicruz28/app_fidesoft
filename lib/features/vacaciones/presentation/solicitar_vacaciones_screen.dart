@@ -2,7 +2,12 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:intl/intl.dart';
+import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/app_spacing.dart';
+import '../../../../core/theme/app_typography.dart';
 import '../../../../core/theme/module_theme.dart';
+import '../../../../core/widgets/app_button.dart';
+import '../../../../core/widgets/app_card.dart';
 import '../../../../data/services/vacaciones_permisos_service.dart';
 import '../../../../data/models/saldo_vacaciones_model.dart';
 import '../../../../core/providers/user_provider.dart';
@@ -163,7 +168,7 @@ class _SolicitarVacacionesScreenState extends State<SolicitarVacacionesScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Solicitud de vacaciones enviada exitosamente'),
-          backgroundColor: Colors.green,
+          backgroundColor: AppColors.success,
         ),
       );
 
@@ -192,7 +197,7 @@ class _SolicitarVacacionesScreenState extends State<SolicitarVacacionesScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text('Error: $e'),
-            backgroundColor: Colors.red,
+            backgroundColor: AppColors.error,
           ),
         );
       }
@@ -217,67 +222,99 @@ class _SolicitarVacacionesScreenState extends State<SolicitarVacacionesScreen> {
       context,
       fallback: widget.primaryColor,
     );
+    final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Scaffold(
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(
-        title: Text(widget.title),
+        title: Text(
+          widget.title,
+          style: const TextStyle(
+            fontFamily: AppTypography.fontDisplay,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
         backgroundColor: primaryColor,
         foregroundColor: Colors.white,
+        elevation: 0,
       ),
       body: SingleChildScrollView(
-        padding: const EdgeInsets.all(16.0),
+        padding: const EdgeInsets.all(AppSpacing.screenHorizontal),
         child: Form(
           key: _formKey,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // Card de Saldo Disponible
               if (_saldo != null)
-                Card(
-                  color: Colors.blue.shade50,
-                  child: Padding(
-                    padding: const EdgeInsets.all(16.0),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text(
-                          'Saldo de Vacaciones',
-                          style: TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.bold,
-                          ),
+                AppCard(
+                  color: isDark
+                      ? AppColors.complementary.withValues(alpha: 0.16)
+                      : AppColors.infoSoft,
+                  borderColor: AppColors.complementary.withValues(alpha: 0.35),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Saldo de Vacaciones',
+                        style: TextStyle(
+                          fontFamily: AppTypography.fontDisplay,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                          color: isDark
+                              ? AppColors.textPrimaryDark
+                              : AppColors.textPrimaryLight,
                         ),
-                        const SizedBox(height: 8),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            const Text('Días disponibles:'),
-                            Text(
-                              '${_saldo!.saldoDisponible.toStringAsFixed(1)} días',
-                              style: const TextStyle(
-                                fontSize: 20,
-                                fontWeight: FontWeight.bold,
-                                color: Colors.blue,
-                              ),
+                      ),
+                      const SizedBox(height: AppSpacing.sm),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            'Días disponibles',
+                            style: TextStyle(
+                              fontFamily: AppTypography.fontBody,
+                              color: isDark
+                                  ? AppColors.textSecondaryDark
+                                  : AppColors.textSecondaryLight,
                             ),
-                          ],
+                          ),
+                          Text(
+                            '${_saldo!.saldoDisponible.toStringAsFixed(1)} días',
+                            style: TextStyle(
+                              fontFamily: AppTypography.fontDisplay,
+                              fontSize: 20,
+                              fontWeight: FontWeight.w700,
+                              color: primaryColor,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: AppSpacing.xs),
+                      Text(
+                        'Total asignado: ${_saldo!.diasAsignadosTotales.toStringAsFixed(1)} días',
+                        style: TextStyle(
+                          fontFamily: AppTypography.fontBody,
+                          fontSize: 12,
+                          color: isDark
+                              ? AppColors.textSecondaryDark
+                              : AppColors.textSecondaryLight,
                         ),
-                        const SizedBox(height: 4),
-                        Text(
-                          'Total asignado: ${_saldo!.diasAsignadosTotales.toStringAsFixed(1)} días',
-                          style: TextStyle(fontSize: 12, color: Colors.grey[700]),
+                      ),
+                      Text(
+                        'Días usados: ${_saldo!.diasUsados.toStringAsFixed(1)} días',
+                        style: TextStyle(
+                          fontFamily: AppTypography.fontBody,
+                          fontSize: 12,
+                          color: isDark
+                              ? AppColors.textSecondaryDark
+                              : AppColors.textSecondaryLight,
                         ),
-                        Text(
-                          'Días usados: ${_saldo!.diasUsados.toStringAsFixed(1)} días',
-                          style: TextStyle(fontSize: 12, color: Colors.grey[700]),
-                        ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
                 ),
-              const SizedBox(height: 24),
+              const SizedBox(height: AppSpacing.lg),
 
-              // Fecha de Inicio
               TextFormField(
                 readOnly: true,
                 decoration: InputDecoration(
@@ -293,6 +330,7 @@ class _SolicitarVacacionesScreenState extends State<SolicitarVacacionesScreen> {
                       ? DateFormat('dd/MM/yyyy', 'es').format(_fechaInicio!)
                       : '',
                 ),
+                onTap: _selectFechaInicio,
                 validator: (value) {
                   if (_fechaInicio == null) {
                     return 'Seleccione la fecha de inicio';
@@ -300,9 +338,8 @@ class _SolicitarVacacionesScreenState extends State<SolicitarVacacionesScreen> {
                   return null;
                 },
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: AppSpacing.md),
 
-              // Fecha de Fin
               TextFormField(
                 readOnly: true,
                 decoration: InputDecoration(
@@ -318,6 +355,7 @@ class _SolicitarVacacionesScreenState extends State<SolicitarVacacionesScreen> {
                       ? DateFormat('dd/MM/yyyy', 'es').format(_fechaFin!)
                       : '',
                 ),
+                onTap: _selectFechaFin,
                 validator: (value) {
                   if (_fechaFin == null) {
                     return 'Seleccione la fecha de fin';
@@ -328,9 +366,8 @@ class _SolicitarVacacionesScreenState extends State<SolicitarVacacionesScreen> {
                   return null;
                 },
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: AppSpacing.md),
 
-              // Días Solicitados (calculado automáticamente)
               TextFormField(
                 readOnly: true,
                 decoration: const InputDecoration(
@@ -343,9 +380,8 @@ class _SolicitarVacacionesScreenState extends State<SolicitarVacacionesScreen> {
                       : '',
                 ),
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: AppSpacing.md),
 
-              // Observaciones
               TextFormField(
                 controller: _observacionController,
                 decoration: const InputDecoration(
@@ -356,35 +392,13 @@ class _SolicitarVacacionesScreenState extends State<SolicitarVacacionesScreen> {
                 maxLines: 4,
                 maxLength: 500,
               ),
-              const SizedBox(height: 32),
+              const SizedBox(height: AppSpacing.xl),
 
-              // Botón Enviar
-              ElevatedButton(
+              AppButton(
+                label: 'Enviar solicitud',
+                icon: Icons.send_rounded,
+                isLoading: _isLoading,
                 onPressed: _isLoading ? null : _enviarSolicitud,
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: primaryColor,
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(vertical: 16),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                ),
-                child: _isLoading
-                    ? const SizedBox(
-                        height: 20,
-                        width: 20,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
-                        ),
-                      )
-                    : const Text(
-                        'ENVIAR SOLICITUD',
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
               ),
             ],
           ),

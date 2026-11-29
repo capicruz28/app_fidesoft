@@ -14,7 +14,7 @@ import 'features/auth/presentation/splash_screen.dart';
 import 'features/auth/presentation/perfil_usuario_screen.dart';
 import 'features/auth/presentation/cambiar_contrasena_screen.dart';
 import 'features/auth/presentation/post_login_gate_screen.dart';
-import 'features/dashboard/presentation/dashboard_screen.dart';
+import 'features/shell/presentation/main_shell_screen.dart';
 import 'features/vacaciones/presentation/vacaciones_screen.dart';
 import 'features/vacaciones/presentation/solicitar_vacaciones_screen.dart';
 import 'features/vacaciones/presentation/mis_solicitudes_screen.dart';
@@ -97,7 +97,9 @@ class FidesoftApp extends StatelessWidget {
       routes: {
         '/splash': (context) => const SplashScreen(),
         '/login': (context) => const LoginScreen(),
-        '/dashboard': (context) => const DashboardScreen(),
+        // Shell post-login (Inicio | Módulos | Actividad | Perfil).
+        // Se mantiene la ruta '/dashboard' para no romper navegación existente ni FCM.
+        '/dashboard': (context) => const MainShellScreen(),
         '/post-login': (context) => const PostLoginGateScreen(),
         '/perfil-usuario': (context) => const PerfilUsuarioScreen(),
         '/cambiar-contrasena': (context) => const CambiarContrasenaScreen(),

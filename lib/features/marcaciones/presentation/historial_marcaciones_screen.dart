@@ -1,7 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
+import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_spacing.dart';
+import '../../../core/theme/app_typography.dart';
 import '../../../core/theme/module_theme.dart';
+import '../../../core/widgets/app_card.dart';
+import '../../../core/widgets/app_empty_state.dart';
+import '../../../core/widgets/app_error_banner.dart';
+import '../../../core/widgets/app_loading.dart';
 import '../../../data/services/marcaciones_service.dart';
 
 class HistorialMarcacionesScreen extends StatefulWidget {
@@ -71,135 +78,87 @@ class _HistorialMarcacionesScreenState
     final primaryColor =
         args?['primaryColor'] as Color? ?? ModuleTheme.marcacionesPrimary;
     final title = args?['title'] as String? ?? 'Historial de Marcaciones';
+    final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Scaffold(
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(
-        title: Text(title),
+        title: Text(
+          title,
+          style: const TextStyle(
+            fontFamily: AppTypography.fontDisplay,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
         backgroundColor: primaryColor,
         foregroundColor: Colors.white,
         iconTheme: const IconThemeData(color: Colors.white),
-        elevation: 4,
-        shadowColor: primaryColor.withValues(alpha: 0.5),
+        elevation: 0,
       ),
       body: _isLoading
-          ? Center(
-              child: CircularProgressIndicator(color: primaryColor),
-            )
+          ? const AppLoading(message: 'Cargando historial...')
           : _error != null
-              ? _buildError(primaryColor)
+              ? Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(AppSpacing.lg),
+                    child: AppErrorBanner(
+                      message:
+                          'No se pudo cargar el historial\n${_error ?? ''}',
+                      onRetry: _cargarHistorial,
+                    ),
+                  ),
+                )
               : _dias.isEmpty
-                  ? _buildEmpty()
+                  ? const AppEmptyState(
+                      icon: Icons.event_busy_outlined,
+                      title: 'Sin marcaciones',
+                      message:
+                          'No se encontraron marcaciones en los últimos días',
+                    )
                   : RefreshIndicator(
                       color: primaryColor,
                       onRefresh: _cargarHistorial,
-                      child: ListView.builder(
-                        padding: const EdgeInsets.all(16),
+                      child: ListView.separated(
+                        padding: const EdgeInsets.all(
+                          AppSpacing.screenHorizontal,
+                        ),
                         itemCount: _dias.length,
+                        separatorBuilder: (_, __) =>
+                            const SizedBox(height: AppSpacing.sm),
                         itemBuilder: (context, index) {
-                          return _buildDiaCard(_dias[index], primaryColor);
+                          return _buildDiaCard(
+                            _dias[index],
+                            primaryColor,
+                            isDark,
+                          );
                         },
                       ),
                     ),
     );
   }
 
-  Widget _buildEmpty() {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(32),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(
-              Icons.event_busy_outlined,
-              size: 56,
-              color: Colors.grey.shade400,
-            ),
-            const SizedBox(height: 16),
-            Text(
-              'No se encontraron marcaciones en los últimos días',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w500,
-                color: Colors.grey.shade600,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildError(Color primaryColor) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(Icons.error_outline, size: 48, color: Colors.red.shade400),
-            const SizedBox(height: 16),
-            Text(
-              'No se pudo cargar el historial',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w600,
-                color: Colors.grey.shade800,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              _error ?? '',
-              textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 13, color: Colors.grey.shade600),
-            ),
-            const SizedBox(height: 24),
-            FilledButton.icon(
-              onPressed: _cargarHistorial,
-              style: FilledButton.styleFrom(backgroundColor: primaryColor),
-              icon: const Icon(Icons.refresh),
-              label: const Text('Reintentar'),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildDiaCard(_DiaMarcacion dia, Color primaryColor) {
+  Widget _buildDiaCard(_DiaMarcacion dia, Color primaryColor, bool isDark) {
     final encabezado = DateFormat(
       "EEEE, d 'de' MMMM",
       'es',
     ).format(dia.fecha);
 
-    return Container(
-      margin: const EdgeInsets.only(bottom: 14),
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Theme.of(context).cardColor,
-        borderRadius: BorderRadius.circular(16),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.06),
-            blurRadius: 12,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
+    return AppCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
             _capitalize(encabezado),
             style: TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w600,
-              color: Color.lerp(primaryColor, Colors.black, 0.35),
+              fontFamily: AppTypography.fontDisplay,
+              fontSize: 15,
+              fontWeight: FontWeight.w700,
+              color: isDark
+                  ? AppColors.textPrimaryDark
+                  : AppColors.textPrimaryLight,
             ),
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: AppSpacing.md),
           Row(
             children: _marcas.map((marca) {
               final id = marca.$1;
@@ -218,9 +177,12 @@ class _HistorialMarcacionesScreenState
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
+                          fontFamily: AppTypography.fontBody,
                           fontSize: 11,
                           fontWeight: FontWeight.w500,
-                          color: Colors.grey.shade600,
+                          color: isDark
+                              ? AppColors.textSecondaryDark
+                              : AppColors.textSecondaryLight,
                         ),
                       ),
                       const SizedBox(height: 6),
@@ -228,11 +190,14 @@ class _HistorialMarcacionesScreenState
                         tieneHora ? hora : '--:--',
                         textAlign: TextAlign.center,
                         style: TextStyle(
+                          fontFamily: AppTypography.fontDisplay,
                           fontSize: 15,
-                          fontWeight: FontWeight.bold,
+                          fontWeight: FontWeight.w700,
                           color: tieneHora
-                              ? const Color(0xFF1B5E20)
-                              : Colors.grey.shade400,
+                              ? AppColors.success
+                              : (isDark
+                                  ? AppColors.textDisabledDark
+                                  : AppColors.textDisabledLight),
                         ),
                       ),
                     ],

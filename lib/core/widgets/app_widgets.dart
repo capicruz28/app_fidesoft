@@ -8,4 +8,5 @@ export 'app_error_banner.dart';
 export 'app_loading.dart';
 export 'app_section_header.dart';
 export 'app_status_tag.dart';
+export 'app_submodule_tile.dart';
 export 'app_text_field.dart';
