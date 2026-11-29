@@ -3,14 +3,31 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_radius.dart';
+import '../../../core/theme/app_spacing.dart';
+import '../../../core/theme/app_typography.dart';
+import '../../../core/widgets/app_button.dart';
+import '../../../core/widgets/app_card.dart';
+import '../../../core/widgets/app_loading.dart';
+import '../../../core/widgets/app_text_field.dart';
 import '../../../data/services/auth_service.dart';
-import '../../../core/providers/user_provider.dart'; // Importamos el provider
-import '../../../core/services/notification_service.dart'; // Para registrar token FCM
+import '../../../core/providers/user_provider.dart';
+import '../../../core/services/notification_service.dart';
 import '../../../core/config/app_config.dart';
 import '../../../core/config/connection_service.dart';
 
 class LoginScreen extends StatefulWidget {
-  const LoginScreen({super.key});
+  const LoginScreen({
+    super.key,
+    AuthService? authService,
+    ConnectionService? connectionService,
+  })  : _authService = authService,
+        _connectionService = connectionService;
+
+  /// Inyectable solo para tests; en producción se usan servicios reales.
+  final AuthService? _authService;
+  final ConnectionService? _connectionService;
 
   @override
   State<LoginScreen> createState() => _LoginScreenState();
@@ -23,28 +40,15 @@ class _LoginScreenState extends State<LoginScreen> {
   final _claveController = TextEditingController();
 
   final _formKey = GlobalKey<FormState>();
-  final AuthService _authService = AuthService();
+  late final AuthService _authService =
+      widget._authService ?? AuthService();
+  late final ConnectionService _connectionService =
+      widget._connectionService ?? ConnectionService();
   bool _isLoading = false;
   bool _rememberMe = false;
 
   void _showBlockingLoader(String message) {
-    showDialog<void>(
-      context: context,
-      barrierDismissible: false,
-      builder: (_) => AlertDialog(
-        content: Row(
-          children: [
-            const SizedBox(
-              height: 22,
-              width: 22,
-              child: CircularProgressIndicator(strokeWidth: 3),
-            ),
-            const SizedBox(width: 16),
-            Expanded(child: Text(message)),
-          ],
-        ),
-      ),
-    );
+    showAppBlockingLoader(context, message: message);
   }
 
   @override
@@ -90,7 +94,7 @@ class _LoginScreenState extends State<LoginScreen> {
     try {
       // Paso previo: obtener baseUrl dinámica del cliente (servidor central)
       _showBlockingLoader('Verificando cliente...');
-      final baseUrlCliente = await ConnectionService().obtenerBaseUrl(ruc);
+      final baseUrlCliente = await _connectionService.obtenerBaseUrl(ruc);
 
       if (!mounted) return;
       Navigator.of(context, rootNavigator: true).pop();
@@ -143,7 +147,7 @@ class _LoginScreenState extends State<LoginScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text('Bienvenido, ${userModel.strDato2}!'),
-            backgroundColor: Colors.green,
+            backgroundColor: AppColors.success,
           ),
         );
         // Gate post-login: muestra aviso pendiente antes del dashboard (si aplica)
@@ -157,7 +161,7 @@ class _LoginScreenState extends State<LoginScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text('Error de acceso: ${userModel.strMensaje}'),
-            backgroundColor: Colors.red,
+            backgroundColor: AppColors.error,
           ),
         );
       }
@@ -174,7 +178,7 @@ class _LoginScreenState extends State<LoginScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('Error: $e'), // 👈 muestra todo el texto del error
-          backgroundColor: Colors.red,
+          backgroundColor: AppColors.error,
         ),
       );
     } finally {
@@ -196,112 +200,157 @@ class _LoginScreenState extends State<LoginScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final secondary = isDark
+        ? AppColors.textSecondaryDark
+        : AppColors.textSecondaryLight;
+    final primaryText = isDark
+        ? AppColors.textPrimaryDark
+        : AppColors.textPrimaryLight;
+
     return Scaffold(
-      body: Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 30.0, vertical: 50.0),
-          child: Form(
-            key: _formKey,
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: <Widget>[
-                // Título de FIDESOFT
-                Text(
-                  'FIDESOFT',
-                  style: TextStyle(
-                    fontSize: 48,
-                    fontWeight: FontWeight.w900,
-                    color: Theme.of(context).primaryColor,
-                  ),
-                ),
-                const SizedBox(height: 10),
-                const Text(
-                  'Sistema de Planillas y RR.HH.',
-                  style: TextStyle(fontSize: 16, color: Colors.grey),
-                ),
-                const SizedBox(height: 60),
-
-                // Campo Empresa (RUC)
-                TextFormField(
-                  controller: _rucController,
-                  keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(
-                    labelText: 'RUC de la Empresa',
-                    prefixIcon: Icon(Icons.business_rounded),
-                  ),
-                  validator: (value) => value!.isEmpty ? 'Ingrese RUC' : null,
-                ),
-                const SizedBox(height: 20),
-
-                // Campo Usuario
-                TextFormField(
-                  controller: _usuarioController,
-                  decoration: const InputDecoration(
-                    labelText: 'Usuario',
-                    prefixIcon: Icon(Icons.person),
-                  ),
-                  validator: (value) =>
-                      value!.isEmpty ? 'Ingrese usuario' : null,
-                ),
-                const SizedBox(height: 20),
-
-                // Campo Clave
-                TextFormField(
-                  controller: _claveController,
-                  obscureText: true,
-                  decoration: const InputDecoration(
-                    labelText: 'Clave',
-                    prefixIcon: Icon(Icons.lock),
-                  ),
-                  validator: (value) => value!.isEmpty ? 'Ingrese clave' : null,
-                ),
-                const SizedBox(height: 20),
-
-                // Checkbox "Recordarme"
-                Row(
-                  children: [
-                    Checkbox(
-                      value: _rememberMe,
-                      onChanged: (value) {
-                        setState(() {
-                          _rememberMe = value ?? false;
-                        });
-                      },
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+      resizeToAvoidBottomInset: true,
+      body: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.screenHorizontal,
+              vertical: AppSpacing.xxl,
+            ),
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 440),
+              child: Form(
+                key: _formKey,
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    Center(
+                      child: Container(
+                        width: 64,
+                        height: 64,
+                        decoration: BoxDecoration(
+                          color: AppColors.primary
+                              .withValues(alpha: isDark ? 0.28 : 0.12),
+                          borderRadius: AppRadius.lgAll,
+                        ),
+                        alignment: Alignment.center,
+                        child: const Icon(
+                          Icons.business_rounded,
+                          color: AppColors.primary,
+                          size: 32,
+                        ),
+                      ),
                     ),
-                    const Text('Recordarme', style: TextStyle(fontSize: 14)),
+                    const SizedBox(height: AppSpacing.md),
+                    const FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        'FIDESOFT',
+                        key: Key('login_brand'),
+                        textAlign: TextAlign.center,
+                        maxLines: 1,
+                        style: TextStyle(
+                          fontFamily: AppTypography.fontDisplay,
+                          fontSize: 40,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 1.2,
+                          color: AppColors.primary,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.xs),
+                    Text(
+                      'Sistema de Planillas y RR.HH.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontFamily: AppTypography.fontBody,
+                        fontSize: 15,
+                        color: secondary,
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.xxl),
+                    AppCard(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          AppTextField(
+                            key: const Key('field_ruc'),
+                            controller: _rucController,
+                            label: 'RUC de la Empresa',
+                            prefixIcon: Icons.business_rounded,
+                            keyboardType: TextInputType.number,
+                            textInputAction: TextInputAction.next,
+                            enabled: !_isLoading,
+                            validator: (value) =>
+                                value!.isEmpty ? 'Ingrese RUC' : null,
+                          ),
+                          const SizedBox(height: AppSpacing.md),
+                          AppTextField(
+                            key: const Key('field_usuario'),
+                            controller: _usuarioController,
+                            label: 'Usuario',
+                            prefixIcon: Icons.person_outline_rounded,
+                            textInputAction: TextInputAction.next,
+                            enabled: !_isLoading,
+                            validator: (value) =>
+                                value!.isEmpty ? 'Ingrese usuario' : null,
+                          ),
+                          const SizedBox(height: AppSpacing.md),
+                          AppTextField(
+                            key: const Key('field_clave'),
+                            controller: _claveController,
+                            label: 'Clave',
+                            prefixIcon: Icons.lock_outline_rounded,
+                            obscureText: true,
+                            textInputAction: TextInputAction.done,
+                            enabled: !_isLoading,
+                            onFieldSubmitted: (_) {
+                              if (!_isLoading) _login();
+                            },
+                            validator: (value) =>
+                                value!.isEmpty ? 'Ingrese clave' : null,
+                          ),
+                          const SizedBox(height: AppSpacing.sm),
+                          Row(
+                            children: [
+                              Checkbox(
+                                key: const Key('checkbox_recordarme'),
+                                value: _rememberMe,
+                                activeColor: AppColors.primary,
+                                onChanged: _isLoading
+                                    ? null
+                                    : (value) {
+                                        setState(() {
+                                          _rememberMe = value ?? false;
+                                        });
+                                      },
+                              ),
+                              Text(
+                                'Recordarme',
+                                style: TextStyle(
+                                  fontFamily: AppTypography.fontBody,
+                                  fontSize: 14,
+                                  color: primaryText,
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: AppSpacing.md),
+                          AppButton(
+                            key: const Key('btn_ingresar'),
+                            label: 'INGRESAR',
+                            isLoading: _isLoading,
+                            onPressed: _isLoading ? null : _login,
+                          ),
+                        ],
+                      ),
+                    ),
                   ],
                 ),
-                const SizedBox(height: 30),
-
-                // Botón de Login (con indicador de carga)
-                ElevatedButton(
-                  onPressed: _isLoading ? null : _login,
-                  style: ElevatedButton.styleFrom(
-                    minimumSize: const Size(double.infinity, 55),
-                    backgroundColor: Theme.of(context).primaryColor,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                  ),
-                  child: _isLoading
-                      ? const SizedBox(
-                          height: 24,
-                          width: 24,
-                          child: CircularProgressIndicator(
-                            color: Colors.white,
-                            strokeWidth: 3,
-                          ),
-                        )
-                      : const Text(
-                          'INGRESAR',
-                          style: TextStyle(
-                            fontSize: 18,
-                            color: Colors.white,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                ),
-              ],
+              ),
             ),
           ),
         ),

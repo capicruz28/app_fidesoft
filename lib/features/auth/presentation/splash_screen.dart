@@ -2,6 +2,11 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_radius.dart';
+import '../../../core/theme/app_spacing.dart';
+import '../../../core/theme/app_typography.dart';
+import '../../../core/widgets/app_loading.dart';
 import '../../../data/services/auth_service.dart';
 import '../../../core/config/app_config.dart';
 import '../../../core/providers/user_provider.dart';
@@ -10,7 +15,13 @@ import 'login_screen.dart';
 import 'post_login_gate_screen.dart';
 
 class SplashScreen extends StatefulWidget {
-  const SplashScreen({super.key});
+  const SplashScreen({
+    super.key,
+    AuthService? authService,
+  }) : _authService = authService;
+
+  /// Inyectable solo para tests; en producción se usa [AuthService] real.
+  final AuthService? _authService;
 
   @override
   State<SplashScreen> createState() => _SplashScreenState();
@@ -38,7 +49,7 @@ class _SplashScreenState extends State<SplashScreen> {
 
       AppConfig().setBaseUrl(savedBaseUrl);
 
-      final authService = AuthService();
+      final authService = widget._authService ?? AuthService();
       final userModel = await authService.autoLogin();
 
       if (!mounted) return;
@@ -46,15 +57,15 @@ class _SplashScreenState extends State<SplashScreen> {
       if (userModel != null) {
         // Auto-login exitoso
         final userProvider = Provider.of<UserProvider>(context, listen: false);
-        
+
         // Obtener RUC guardado
         final savedCredentials = await authService.getSavedCredentials();
         if (!mounted) return;
         final ruc = savedCredentials?['ruc'] ?? '';
-        
+
         // Obtener correo guardado
         final userEmail = prefs.getString('user_email');
-        
+
         // Establecer usuario en el provider
         await userProvider.setUser(
           userModel,
@@ -94,27 +105,59 @@ class _SplashScreenState extends State<SplashScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
     return Scaffold(
-      body: Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Text(
-              'FIDESOFT',
-              style: TextStyle(
-                fontSize: 48,
-                fontWeight: FontWeight.w900,
-                color: Theme.of(context).primaryColor,
-              ),
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+      body: SafeArea(
+        child: Center(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.xl,
             ),
-            const SizedBox(height: 20),
-            const CircularProgressIndicator(),
-            const SizedBox(height: 20),
-            const Text(
-              'Cargando...',
-              style: TextStyle(fontSize: 16, color: Colors.grey),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Container(
+                  width: 72,
+                  height: 72,
+                  decoration: BoxDecoration(
+                    color: AppColors.primary
+                        .withValues(alpha: isDark ? 0.28 : 0.12),
+                    borderRadius: AppRadius.lgAll,
+                  ),
+                  alignment: Alignment.center,
+                  child: const Icon(
+                    Icons.business_rounded,
+                    color: AppColors.primary,
+                    size: 36,
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.xl),
+                const FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    'FIDESOFT',
+                    key: Key('splash_brand'),
+                    maxLines: 1,
+                    style: TextStyle(
+                      fontFamily: AppTypography.fontDisplay,
+                      fontSize: 40,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 1.2,
+                      color: AppColors.primary,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.xxl),
+                const AppLoading(
+                  key: Key('splash_loading'),
+                  message: 'Cargando...',
+                  size: 28,
+                ),
+              ],
             ),
-          ],
+          ),
         ),
       ),
     );
