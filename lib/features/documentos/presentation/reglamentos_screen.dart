@@ -1,37 +1,40 @@
-// lib/features/documentos/presentation/reglamentos_screen.dart
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
-import '../../../core/providers/user_provider.dart';
+
 import '../../../core/theme/app_colors.dart';
-import '../../../core/theme/app_radius.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/theme/app_typography.dart';
-import '../../../core/widgets/app_card.dart';
 import '../../../core/widgets/app_empty_state.dart';
+import '../../../core/widgets/app_error_banner.dart';
 import '../../../core/widgets/app_loading.dart';
 import '../../../core/widgets/app_section_header.dart';
 import '../../../data/services/document_service.dart';
-import '../../../data/services/auth_service.dart';
+import 'document_session.dart';
 import 'pdf_viewer_screen.dart';
+import 'widgets/document_tile.dart';
 
 class ReglamentosScreen extends StatefulWidget {
   final Color primaryColor;
   final String title;
-  
+
   const ReglamentosScreen({
-    super.key, 
-    this.primaryColor = AppColors.primary,
+    super.key,
+    this.primaryColor = AppColors.moduleDocumentosEmpresa,
     this.title = 'Reglamentos',
-  });
+    DocumentService? service,
+  }) : _service = service;
+
+  final DocumentService? _service;
 
   @override
   State<ReglamentosScreen> createState() => _ReglamentosScreenState();
 }
 
 class _ReglamentosScreenState extends State<ReglamentosScreen> {
-  final DocumentService _documentService = DocumentService();
-  
+  late final DocumentService _documentService =
+      widget._service ?? DocumentService();
+
   bool _isLoading = false;
+  String _error = '';
   List<Map<String, dynamic>> _reglamentos = [];
   Map<String, List<Map<String, dynamic>>> _reglamentosByType = {};
 
@@ -46,87 +49,77 @@ class _ReglamentosScreenState extends State<ReglamentosScreen> {
       _isLoading = true;
       _reglamentos = [];
       _reglamentosByType = {};
+      _error = '';
     });
 
     try {
       final resultados = await _documentService.obtenerReglamentos();
       final Map<String, List<Map<String, dynamic>>> groupedByType = {};
-      
+
       for (final item in resultados) {
         final tipoDoc = (item['tipo_documento'] ?? '').toString();
         final tipoKey = tipoDoc.isEmpty ? 'Sin tipo' : tipoDoc;
-        if (!groupedByType.containsKey(tipoKey)) {
-          groupedByType[tipoKey] = [];
-        }
-        groupedByType[tipoKey]!.add(item);
+        groupedByType.putIfAbsent(tipoKey, () => []).add(item);
       }
 
+      if (!mounted) return;
       setState(() {
         _reglamentos = resultados;
         _reglamentosByType = groupedByType;
       });
-      
     } catch (e) {
-      final errMsg = e.toString();
-      if (errMsg.contains('SESSION_EXPIRED')) {
-        final userProvider = Provider.of<UserProvider>(context, listen: false);
-        userProvider.logout();
-        final authService = AuthService();
-        await authService.logout();
-        await authService.clearSavedCredentials();
+      if (isSessionExpiredError(e)) {
         if (!mounted) return;
-        Navigator.pushNamedAndRemoveUntil(context, '/login', (route) => false);
+        await handleDocumentSessionExpired(context);
         return;
       }
-      _showSnackBar('Error: ${errMsg.replaceAll("Exception: ", "")}', Colors.red);
-      _reglamentos = [];
-      _reglamentosByType = {};
-    } finally {
+      if (!mounted) return;
       setState(() {
-        _isLoading = false;
+        _error = e.toString().replaceAll('Exception: ', '');
+        _reglamentos = [];
+        _reglamentosByType = {};
       });
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
     }
   }
 
-  Future<void> _viewReglamentoPdf(Map<String, dynamic> reglamento, Color primaryColor) async {
+  Future<void> _viewReglamentoPdf(Map<String, dynamic> reglamento) async {
     final base64 = reglamento['archivo_pdf_base64'] as String?;
     if (base64 == null || base64.isEmpty) {
-      _showSnackBar('El documento no tiene archivo PDF disponible.', Colors.red);
+      setState(
+        () => _error = 'El documento no tiene archivo PDF disponible.',
+      );
       return;
     }
 
-    Navigator.push(
+    final accent = _accentColor(context);
+    await Navigator.push(
       context,
       MaterialPageRoute(
         builder: (context) => PdfViewerScreen(
           base64Pdf: base64,
-          title: reglamento['descripcion'] ?? reglamento['nombre_archivo'] ?? 'Reglamento',
-          primaryColor: primaryColor,
+          title: reglamento['descripcion'] ??
+              reglamento['nombre_archivo'] ??
+              'Reglamento',
+          primaryColor: accent,
         ),
       ),
     );
   }
 
-  void _showSnackBar(String message, Color color) {
-    final mapped = color == Colors.green
-        ? AppColors.success
-        : (color == Colors.red ? AppColors.error : color);
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message),
-        backgroundColor: mapped,
-        duration: const Duration(seconds: 2),
-      ),
-    );
+  Color _accentColor(BuildContext context) {
+    final arguments =
+        ModalRoute.of(context)?.settings.arguments as Map<String, dynamic>?;
+    return arguments?['primaryColor'] as Color? ?? widget.primaryColor;
   }
 
   @override
   Widget build(BuildContext context) {
-    final arguments = ModalRoute.of(context)?.settings.arguments as Map<String, dynamic>?;
-    final dynamicAppBarColor = arguments?['primaryColor'] as Color? ?? widget.primaryColor;
-    final String screenTitle = arguments?['title'] as String? ?? widget.title;
-    final primaryColor = dynamicAppBarColor;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final arguments =
+        ModalRoute.of(context)?.settings.arguments as Map<String, dynamic>?;
+    final screenTitle = arguments?['title'] as String? ?? widget.title;
+    final accent = _accentColor(context);
 
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
@@ -135,101 +128,50 @@ class _ReglamentosScreenState extends State<ReglamentosScreen> {
           screenTitle,
           style: const TextStyle(
             fontFamily: AppTypography.fontDisplay,
-            fontWeight: FontWeight.w600,
+            fontWeight: FontWeight.w700,
+            color: Colors.white,
           ),
         ),
-        backgroundColor: primaryColor,
+        backgroundColor: AppColors.primary,
         foregroundColor: Colors.white,
         elevation: 0,
         actions: [
           IconButton(
+            key: const Key('btn_refresh_reglamentos'),
             icon: const Icon(Icons.refresh_rounded),
             onPressed: _isLoading ? null : _loadReglamentos,
             tooltip: 'Actualizar',
           ),
         ],
       ),
-      body: _buildReglamentosList(primaryColor, isDark),
+      body: SafeArea(child: _buildReglamentosList(accent)),
     );
   }
 
-  Widget _buildDocTile(
-    Map<String, dynamic> item,
-    Color primaryColor,
-    bool isDark,
-  ) {
-    final title =
-        item['descripcion'] ?? item['nombre_archivo'] ?? 'Reglamento';
-    final fileName = item['nombre_archivo']?.toString();
-    final showSubtitle =
-        fileName != null && fileName != item['descripcion']?.toString();
+  Widget _buildReglamentosList(Color accent) {
+    if (_isLoading && _reglamentos.isEmpty && _error.isEmpty) {
+      return const AppLoading(
+        key: Key('reglamentos_loading'),
+        message: 'Cargando reglamentos...',
+      );
+    }
 
-    return AppCard(
-      margin: const EdgeInsets.only(bottom: AppSpacing.sm),
-      onTap: _isLoading ? null : () => _viewReglamentoPdf(item, primaryColor),
-      child: Row(
-        children: [
-          Container(
-            width: 44,
-            height: 44,
-            decoration: BoxDecoration(
-              color: primaryColor.withValues(alpha: isDark ? 0.22 : 0.12),
-              borderRadius: AppRadius.mdAll,
-            ),
-            child: Icon(Icons.rule_folder_rounded, color: primaryColor, size: 22),
+    if (_error.isNotEmpty && _reglamentos.isEmpty) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpacing.lg),
+          child: AppErrorBanner(
+            key: const Key('reglamentos_error'),
+            message: _error,
+            onRetry: _isLoading ? null : _loadReglamentos,
           ),
-          const SizedBox(width: AppSpacing.md),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title.toString(),
-                  style: TextStyle(
-                    fontFamily: AppTypography.fontDisplay,
-                    fontWeight: FontWeight.w600,
-                    fontSize: 14,
-                    color: isDark
-                        ? AppColors.textPrimaryDark
-                        : AppColors.textPrimaryLight,
-                  ),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                if (showSubtitle) ...[
-                  const SizedBox(height: 4),
-                  Text(
-                    fileName,
-                    style: TextStyle(
-                      fontFamily: AppTypography.fontBody,
-                      fontSize: 12,
-                      color: isDark
-                          ? AppColors.textSecondaryDark
-                          : AppColors.textSecondaryLight,
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ],
-              ],
-            ),
-          ),
-          Icon(
-            Icons.chevron_right,
-            color: isDark ? AppColors.secondary : AppColors.neutral,
-          ),
-        ],
-      ),
-    );
-  }
-  
-  Widget _buildReglamentosList(Color primaryColor, bool isDark) {
-    if (_isLoading && _reglamentos.isEmpty) {
-      return const AppLoading(message: 'Cargando reglamentos...');
+        ),
+      );
     }
 
     if (_reglamentos.isEmpty) {
       return AppEmptyState(
+        key: const Key('reglamentos_empty'),
         icon: Icons.rule_folder_outlined,
         title: 'Sin reglamentos',
         message: 'No se encontraron reglamentos.',
@@ -237,9 +179,10 @@ class _ReglamentosScreenState extends State<ReglamentosScreen> {
         onAction: _isLoading ? null : _loadReglamentos,
       );
     }
-    
+
+    Widget list;
     if (_reglamentosByType.isNotEmpty && _reglamentosByType.length > 1) {
-      return ListView.builder(
+      list = ListView.builder(
         padding: const EdgeInsets.fromLTRB(
           AppSpacing.screenHorizontal,
           AppSpacing.sm,
@@ -250,7 +193,6 @@ class _ReglamentosScreenState extends State<ReglamentosScreen> {
         itemBuilder: (context, groupIndex) {
           final tipoKey = _reglamentosByType.keys.elementAt(groupIndex);
           final items = _reglamentosByType[tipoKey]!;
-          
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -258,25 +200,64 @@ class _ReglamentosScreenState extends State<ReglamentosScreen> {
                 title: tipoKey,
                 padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
               ),
-              ...items.map((item) => _buildDocTile(item, primaryColor, isDark)),
+              ...items.map((item) {
+                final title = item['descripcion'] ??
+                    item['nombre_archivo'] ??
+                    'Reglamento';
+                final fileName = item['nombre_archivo']?.toString();
+                final showSubtitle = fileName != null &&
+                    fileName != item['descripcion']?.toString();
+                return DocumentTile(
+                  title: title.toString(),
+                  subtitle: showSubtitle ? fileName : null,
+                  accentColor: accent,
+                  icon: Icons.rule_folder_rounded,
+                  enabled: !_isLoading,
+                  onTap: () => _viewReglamentoPdf(item),
+                );
+              }),
             ],
           );
         },
       );
+    } else {
+      list = ListView.builder(
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.screenHorizontal,
+          AppSpacing.sm,
+          AppSpacing.screenHorizontal,
+          AppSpacing.xl,
+        ),
+        itemCount: _reglamentos.length,
+        itemBuilder: (context, index) {
+          final item = _reglamentos[index];
+          final title =
+              item['descripcion'] ?? item['nombre_archivo'] ?? 'Reglamento';
+          final fileName = item['nombre_archivo']?.toString();
+          final showSubtitle = fileName != null &&
+              fileName != item['descripcion']?.toString();
+          return DocumentTile(
+            key: Key('reglamento_item_$index'),
+            title: title.toString(),
+            subtitle: showSubtitle ? fileName : null,
+            accentColor: accent,
+            icon: Icons.rule_folder_rounded,
+            enabled: !_isLoading,
+            onTap: () => _viewReglamentoPdf(item),
+          );
+        },
+      );
     }
-    
-    return ListView.builder(
-      padding: const EdgeInsets.fromLTRB(
-        AppSpacing.screenHorizontal,
-        AppSpacing.sm,
-        AppSpacing.screenHorizontal,
-        AppSpacing.xl,
-      ),
-      itemCount: _reglamentos.length,
-      itemBuilder: (context, index) {
-        final item = _reglamentos[index];
-        return _buildDocTile(item, primaryColor, isDark);
-      },
+
+    return Column(
+      children: [
+        if (_error.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.all(AppSpacing.screenHorizontal),
+            child: AppErrorBanner(message: _error, onRetry: _loadReglamentos),
+          ),
+        Expanded(child: list),
+      ],
     );
   }
 }

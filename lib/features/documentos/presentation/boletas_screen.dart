@@ -1,84 +1,91 @@
-// lib/features/documents/presentation/boletas_screen.dart
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
-import '../../../core/providers/user_provider.dart';
+
 import '../../../core/theme/app_colors.dart';
-import '../../../core/theme/app_radius.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/theme/app_typography.dart';
-import '../../../core/widgets/app_button.dart';
-import '../../../core/widgets/app_card.dart';
 import '../../../core/widgets/app_empty_state.dart';
+import '../../../core/widgets/app_error_banner.dart';
 import '../../../core/widgets/app_loading.dart';
 import '../../../data/models/document_model.dart';
 import '../../../data/services/document_service.dart';
-import '../../../data/services/auth_service.dart';
+import 'document_session.dart';
 import 'pdf_viewer_screen.dart';
+import 'widgets/document_period_filters.dart';
+import 'widgets/document_tile.dart';
 
 class PayslipsScreen extends StatefulWidget {
   final Color primaryColor;
   final String title;
-  
+
   const PayslipsScreen({
-    super.key, 
-    this.primaryColor = AppColors.primary,
+    super.key,
+    this.primaryColor = AppColors.moduleDocumentos,
     this.title = 'Boletas de Pago',
-  });
+    DocumentService? service,
+    Future<void> Function(BuildContext context)? onSessionExpiredForTest,
+  })  : _service = service,
+        _onSessionExpiredForTest = onSessionExpiredForTest;
+
+  final DocumentService? _service;
+  final Future<void> Function(BuildContext context)? _onSessionExpiredForTest;
 
   @override
   State<PayslipsScreen> createState() => _PayslipsScreenState();
 }
 
 class _PayslipsScreenState extends State<PayslipsScreen> {
-  final DocumentService _documentService = DocumentService();
-  
+  late final DocumentService _documentService =
+      widget._service ?? DocumentService();
+
   String? _selectedYear;
   String? _selectedMonth;
   bool _isLoading = false;
+  String _error = '';
   List<DocumentModel> _payslips = [];
 
   @override
   void initState() {
     super.initState();
-    // Inicializar con el año más reciente de las opciones
     _selectedYear = _yearOptions.first;
   }
 
-  // Genera opciones de año (últimos 5 años)
   List<String> get _yearOptions {
     final currentYear = DateTime.now().year;
     return List<String>.generate(5, (i) => (currentYear - i).toString());
   }
 
-  // Opciones de mes en formato de dos dígitos
   final List<String> _monthOptions = const [
-    '01', '02', '03', '04', '05', '06', 
+    '01', '02', '03', '04', '05', '06',
     '07', '08', '09', '10', '11', '12',
   ];
 
-  // Obtiene el nombre del mes usando el getter del modelo
   String _getMonthName(String monthNumber) {
     final doc = DocumentModel(
-      creguc: '', cannos: '', cmeses: monthNumber, ctraba: '', 
-      ctpref: '', dtpref: '', ctpdoc: '', nseman: '0',
+      creguc: '',
+      cannos: '',
+      cmeses: monthNumber,
+      ctraba: '',
+      ctpref: '',
+      dtpref: '',
+      ctpdoc: '',
+      nseman: '0',
     );
     return doc.monthName;
   }
 
-  // Función de búsqueda usando el nuevo endpoint (por año solo o año + mes)
   Future<void> _searchPayslips() async {
     if (_selectedYear == null) {
-      _showSnackBar('Debe seleccionar un Año.', Colors.red);
+      setState(() => _error = 'Debe seleccionar un Año.');
       return;
     }
 
     setState(() {
       _isLoading = true;
       _payslips = [];
+      _error = '';
     });
 
     try {
-      // Sin mes = todo el año (GET ?anio=2025); con mes = GET ?anio=2025&mes=07
       final resultados = await _documentService.obtenerBoletasPago(
         anio: _selectedYear!,
         mes: _selectedMonth,
@@ -93,56 +100,51 @@ class _PayslipsScreenState extends State<PayslipsScreen> {
         final titulo = nseman == '0'
             ? 'Boleta - $mesNombre $_selectedYear'
             : 'Boleta - Semana ${semana ?? nseman}, $mesNombre $_selectedYear';
-        docs.add(DocumentModel(
-          creguc: '',
-          cannos: _selectedYear!,
-          cmeses: itemMes.isEmpty ? (_selectedMonth ?? '') : itemMes,
-          ctraba: resultado['codigo_trabajador'] ?? '',
-          ctpref: 'BO',
-          dtpref: titulo,
-          ctpdoc: 'B',
-          strBase64Doc: resultado['archivo_pdf_base64'] as String?,
-          nseman: nseman,
-          semana: semana,
-        ));
+        docs.add(
+          DocumentModel(
+            creguc: '',
+            cannos: _selectedYear!,
+            cmeses: itemMes.isEmpty ? (_selectedMonth ?? '') : itemMes,
+            ctraba: resultado['codigo_trabajador'] ?? '',
+            ctpref: 'BO',
+            dtpref: titulo,
+            ctpdoc: 'B',
+            strBase64Doc: resultado['archivo_pdf_base64'] as String?,
+            nseman: nseman,
+            semana: semana,
+          ),
+        );
       }
 
-      setState(() {
-        _payslips = docs;
-      });
-
-      final msg = _selectedMonth == null || _selectedMonth!.isEmpty
-          ? 'Boletas de $_selectedYear (año completo): ${docs.length} obtenida(s).'
-          : 'Boletas de ${_getMonthName(_selectedMonth!)} $_selectedYear: ${docs.length} obtenida(s).';
-      _showSnackBar(msg, Colors.green);
-      
+      if (!mounted) return;
+      setState(() => _payslips = docs);
     } catch (e) {
-      final errMsg = e.toString();
-      if (errMsg.contains('SESSION_EXPIRED')) {
-        // Manejar sesión expirada
-        final userProvider = Provider.of<UserProvider>(context, listen: false);
-        userProvider.logout();
-        final authService = AuthService();
-        await authService.logout();
-        await authService.clearSavedCredentials();
+      if (isSessionExpiredError(e)) {
         if (!mounted) return;
-        Navigator.pushNamedAndRemoveUntil(context, '/login', (route) => false);
+        if (widget._onSessionExpiredForTest != null) {
+          await widget._onSessionExpiredForTest!(context);
+        } else {
+          await handleDocumentSessionExpired(context);
+        }
         return;
       }
-      _showSnackBar('Error: ${errMsg.replaceAll("Exception: ", "")}', Colors.red);
-      _payslips = [];
-    } finally {
+      if (!mounted) return;
       setState(() {
-        _isLoading = false;
+        _error = e.toString().replaceAll('Exception: ', '');
+        _payslips = [];
       });
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
     }
   }
 
-  // --- FUNCIÓN CLAVE: Obtiene el PDF y Navega ---
-  Future<void> _viewPayslipPdf(DocumentModel doc, Color primaryColor) async {
+  Future<void> _viewPayslipPdf(DocumentModel doc) async {
     DocumentModel docToShow = doc;
     if (doc.strBase64Doc == null || doc.strBase64Doc!.isEmpty) {
-      setState(() => _isLoading = true);
+      setState(() {
+        _isLoading = true;
+        _error = '';
+      });
       try {
         final resultados = await _documentService.obtenerBoletasPago(
           anio: doc.cannos,
@@ -151,8 +153,13 @@ class _PayslipsScreenState extends State<PayslipsScreen> {
         Map<String, dynamic>? match;
         for (final m in resultados) {
           final mNseman = m['nseman']?.toString() ?? '0';
-          final mSemana = m['semana'] is int ? m['semana'] as int : (m['semana'] != null ? int.tryParse(m['semana'].toString()) : null);
-          if (mNseman == doc.nseman && (doc.semana == null || mSemana == doc.semana)) {
+          final mSemana = m['semana'] is int
+              ? m['semana'] as int
+              : (m['semana'] != null
+                  ? int.tryParse(m['semana'].toString())
+                  : null);
+          if (mNseman == doc.nseman &&
+              (doc.semana == null || mSemana == doc.semana)) {
             match = m;
             break;
           }
@@ -174,55 +181,47 @@ class _PayslipsScreenState extends State<PayslipsScreen> {
             semana: semana,
           );
         } else {
-          _showSnackBar('No se encontró el PDF de esta boleta.', Colors.red);
+          setState(() => _error = 'No se encontró el PDF de esta boleta.');
         }
       } catch (e) {
-        _showSnackBar('No se pudo obtener el PDF: ${e.toString().replaceAll("Exception: ", "")}', Colors.red);
-        setState(() => _isLoading = false);
+        if (!mounted) return;
+        setState(() {
+          _error =
+              'No se pudo obtener el PDF: ${e.toString().replaceAll("Exception: ", "")}';
+        });
         return;
       } finally {
-        setState(() => _isLoading = false);
+        if (mounted) setState(() => _isLoading = false);
       }
     }
 
     if (!mounted || docToShow.strBase64Doc == null) return;
 
-    Navigator.push(
+    final accent = _accentColor(context);
+    await Navigator.push(
       context,
       MaterialPageRoute(
         builder: (context) => PdfViewerScreen(
           base64Pdf: docToShow.strBase64Doc!,
           title: docToShow.boletaDisplayTitle,
-          primaryColor: primaryColor,
+          primaryColor: accent,
         ),
       ),
     );
   }
 
-  void _showSnackBar(String message, Color color) {
-    final mapped = color == Colors.green
-        ? AppColors.success
-        : (color == Colors.red ? AppColors.error : color);
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message),
-        backgroundColor: mapped,
-        duration: const Duration(seconds: 2),
-      ),
-    );
+  Color _accentColor(BuildContext context) {
+    final arguments =
+        ModalRoute.of(context)?.settings.arguments as Map<String, dynamic>?;
+    return arguments?['primaryColor'] as Color? ?? widget.primaryColor;
   }
 
   @override
   Widget build(BuildContext context) {
     final arguments =
         ModalRoute.of(context)?.settings.arguments as Map<String, dynamic>?;
-    final dynamicAppBarColor =
-        arguments?['primaryColor'] as Color? ?? widget.primaryColor;
-    final String screenTitle =
-        arguments?['title'] as String? ?? widget.title;
-
-    final primaryColor = dynamicAppBarColor;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final screenTitle = arguments?['title'] as String? ?? widget.title;
+    final accent = _accentColor(context);
 
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
@@ -231,130 +230,93 @@ class _PayslipsScreenState extends State<PayslipsScreen> {
           screenTitle,
           style: const TextStyle(
             fontFamily: AppTypography.fontDisplay,
-            fontWeight: FontWeight.w600,
+            fontWeight: FontWeight.w700,
+            color: Colors.white,
           ),
         ),
-        backgroundColor: primaryColor,
+        backgroundColor: AppColors.primary,
         foregroundColor: Colors.white,
         elevation: 0,
       ),
-      body: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.all(AppSpacing.screenHorizontal),
-            child: AppCard(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Filtros de búsqueda',
-                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                          fontFamily: AppTypography.fontDisplay,
-                        ),
-                  ),
-                  const SizedBox(height: AppSpacing.sm),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: DropdownButtonFormField<String>(
-                          isExpanded: true,
-                          decoration: const InputDecoration(
-                            labelText: 'Año',
-                            prefixIcon: Icon(Icons.calendar_today, size: 20),
-                          ),
-                          value: _selectedYear,
-                          items: _yearOptions
-                              .map(
-                                (year) => DropdownMenuItem(
-                                  value: year,
-                                  child: Text(year),
-                                ),
-                              )
-                              .toList(),
-                          onChanged: (value) {
-                            setState(() {
-                              _selectedYear = value;
-                              _selectedMonth = null;
-                              _payslips = [];
-                            });
-                          },
-                          validator: (value) => value == null ? 'Año' : null,
-                        ),
-                      ),
-                      const SizedBox(width: AppSpacing.sm),
-                      Expanded(
-                        child: DropdownButtonFormField<String?>(
-                          isExpanded: true,
-                          decoration: const InputDecoration(
-                            labelText: 'Mes',
-                            prefixIcon:
-                                Icon(Icons.calendar_view_month, size: 20),
-                          ),
-                          value: _selectedMonth,
-                          items: [
-                            const DropdownMenuItem<String?>(
-                              value: null,
-                              child: Text('Todo el año'),
-                            ),
-                            ..._monthOptions.map(
-                              (month) => DropdownMenuItem<String?>(
-                                value: month,
-                                child: Text(
-                                  _getMonthName(month),
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                            ),
-                          ],
-                          onChanged: (_selectedYear == null)
-                              ? null
-                              : (value) {
-                                  setState(() {
-                                    _selectedMonth = value;
-                                    _payslips = [];
-                                  });
-                                },
-                        ),
+      body: SafeArea(
+        child: Column(
+          children: [
+            Flexible(
+              flex: 0,
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(AppSpacing.screenHorizontal),
+                child: Column(
+                  children: [
+                    DocumentPeriodFilters(
+                      yearOptions: _yearOptions,
+                      selectedYear: _selectedYear,
+                      selectedMonth: _selectedMonth,
+                      monthOptions: _monthOptions,
+                      monthLabelBuilder: _getMonthName,
+                      searchLabel: 'Buscar Boletas',
+                      isLoading: _isLoading,
+                      onYearChanged: (value) {
+                        setState(() {
+                          _selectedYear = value;
+                          _selectedMonth = null;
+                          _payslips = [];
+                          _error = '';
+                        });
+                      },
+                      onMonthChanged: (value) {
+                        setState(() {
+                          _selectedMonth = value;
+                          _payslips = [];
+                          _error = '';
+                        });
+                      },
+                      onSearch: _searchPayslips,
+                    ),
+                    if (_error.isNotEmpty) ...[
+                      const SizedBox(height: AppSpacing.sm),
+                      AppErrorBanner(
+                        key: const Key('boletas_error'),
+                        message: _error,
+                        onRetry: _isLoading ? null : _searchPayslips,
                       ),
                     ],
-                  ),
-                  const SizedBox(height: AppSpacing.md),
-                  AppButton(
-                    label: 'Buscar Boletas',
-                    icon: Icons.search,
-                    isLoading: _isLoading,
-                    onPressed: _isLoading || _selectedYear == null
-                        ? null
-                        : _searchPayslips,
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
-          ),
-          Expanded(
-            child: _buildPayslipList(primaryColor, isDark),
-          ),
-        ],
+            Expanded(child: _buildPayslipList(accent)),
+          ],
+        ),
       ),
     );
   }
 
-  Widget _buildPayslipList(Color primaryColor, bool isDark) {
+  Widget _buildPayslipList(Color accent) {
     if (_isLoading && _payslips.isEmpty) {
-      return const AppLoading(message: 'Buscando boletas...');
+      return const AppLoading(
+        key: Key('boletas_loading'),
+        message: 'Buscando boletas...',
+      );
     }
 
     if (_payslips.isEmpty) {
       return AppEmptyState(
+        key: const Key('boletas_empty'),
         icon: Icons.receipt_long,
         title: 'Sin boletas',
         message: _selectedYear == null
             ? 'Seleccione un año para buscar.'
             : 'No se encontraron boletas para la búsqueda actual.',
+        actionLabel: _error.isNotEmpty || _selectedYear == null
+            ? null
+            : 'Buscar',
+        onAction: _error.isNotEmpty || _selectedYear == null || _isLoading
+            ? null
+            : _searchPayslips,
       );
     }
 
-    return ListView.separated(
+    return ListView.builder(
       padding: const EdgeInsets.fromLTRB(
         AppSpacing.screenHorizontal,
         0,
@@ -362,64 +324,18 @@ class _PayslipsScreenState extends State<PayslipsScreen> {
         AppSpacing.xl,
       ),
       itemCount: _payslips.length,
-      separatorBuilder: (_, __) => const SizedBox(height: AppSpacing.sm),
       itemBuilder: (context, index) {
         final doc = _payslips[index];
-        return AppCard(
-          onTap: _isLoading ? null : () => _viewPayslipPdf(doc, primaryColor),
-          child: Row(
-            children: [
-              Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(
-                  color: primaryColor.withValues(alpha: isDark ? 0.22 : 0.12),
-                  borderRadius: AppRadius.mdAll,
-                ),
-                child: Icon(Icons.picture_as_pdf, color: primaryColor, size: 22),
-              ),
-              const SizedBox(width: AppSpacing.md),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      doc.boletaDisplayTitle,
-                      style: TextStyle(
-                        fontFamily: AppTypography.fontDisplay,
-                        fontWeight: FontWeight.w600,
-                        fontSize: 14,
-                        color: isDark
-                            ? AppColors.textPrimaryDark
-                            : AppColors.textPrimaryLight,
-                      ),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      doc.nseman == '0'
-                          ? '${doc.monthName} ${doc.cannos}'
-                          : 'Semana ${doc.semana ?? doc.nseman} · ${doc.monthName} ${doc.cannos}',
-                      style: TextStyle(
-                        fontFamily: AppTypography.fontBody,
-                        fontSize: 12,
-                        color: isDark
-                            ? AppColors.textSecondaryDark
-                            : AppColors.textSecondaryLight,
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ],
-                ),
-              ),
-              Icon(
-                Icons.chevron_right,
-                color: isDark ? AppColors.secondary : AppColors.neutral,
-              ),
-            ],
-          ),
+        return DocumentTile(
+          key: Key('boleta_item_$index'),
+          title: doc.boletaDisplayTitle,
+          subtitle: doc.nseman == '0'
+              ? '${doc.monthName} ${doc.cannos}'
+              : 'Semana ${doc.semana ?? doc.nseman} · ${doc.monthName} ${doc.cannos}',
+          accentColor: accent,
+          icon: Icons.picture_as_pdf,
+          enabled: !_isLoading,
+          onTap: () => _viewPayslipPdf(doc),
         );
       },
     );
