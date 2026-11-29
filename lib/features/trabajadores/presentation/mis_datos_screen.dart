@@ -16,15 +16,25 @@ import '../../../data/services/auth_service.dart';
 import '../../../data/services/vacaciones_permisos_service.dart';
 
 class MisDatosScreen extends StatefulWidget {
-  const MisDatosScreen({super.key});
+  const MisDatosScreen({
+    super.key,
+    AuthService? authService,
+    VacacionesPermisosService? vacacionesService,
+  })  : _authService = authService,
+        _vacacionesService = vacacionesService;
+
+  final AuthService? _authService;
+  final VacacionesPermisosService? _vacacionesService;
 
   @override
   State<MisDatosScreen> createState() => _MisDatosScreenState();
 }
 
 class _MisDatosScreenState extends State<MisDatosScreen> {
-  final AuthService _authService = AuthService();
-  final VacacionesPermisosService _vacacionesService = VacacionesPermisosService();
+  late final AuthService _authService =
+      widget._authService ?? AuthService();
+  late final VacacionesPermisosService _vacacionesService =
+      widget._vacacionesService ?? VacacionesPermisosService();
 
   UserProfileModel? _perfil;
   TrabajadorModel? _trabajador;
@@ -89,11 +99,13 @@ class _MisDatosScreenState extends State<MisDatosScreen> {
             'Mis Datos',
             style: TextStyle(
               fontFamily: AppTypography.fontDisplay,
-              fontWeight: FontWeight.w600,
+              fontWeight: FontWeight.w700,
+              color: Colors.white,
             ),
           ),
-          backgroundColor: primaryColor,
+          backgroundColor: AppColors.primary,
           foregroundColor: Colors.white,
+          iconTheme: const IconThemeData(color: Colors.white),
           elevation: 0,
         ),
         body: const AppLoading(message: 'Cargando tus datos...'),
@@ -108,11 +120,13 @@ class _MisDatosScreenState extends State<MisDatosScreen> {
             'Mis Datos',
             style: TextStyle(
               fontFamily: AppTypography.fontDisplay,
-              fontWeight: FontWeight.w600,
+              fontWeight: FontWeight.w700,
+              color: Colors.white,
             ),
           ),
-          backgroundColor: primaryColor,
+          backgroundColor: AppColors.primary,
           foregroundColor: Colors.white,
+          iconTheme: const IconThemeData(color: Colors.white),
           elevation: 0,
         ),
         body: Center(
@@ -152,11 +166,13 @@ class _MisDatosScreenState extends State<MisDatosScreen> {
           'Mis Datos',
           style: TextStyle(
             fontFamily: AppTypography.fontDisplay,
-            fontWeight: FontWeight.w600,
+            fontWeight: FontWeight.w700,
+            color: Colors.white,
           ),
         ),
-        backgroundColor: primaryColor,
+        backgroundColor: AppColors.primary,
         foregroundColor: Colors.white,
+        iconTheme: const IconThemeData(color: Colors.white),
         elevation: 0,
       ),
       body: SingleChildScrollView(
