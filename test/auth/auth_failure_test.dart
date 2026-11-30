@@ -23,13 +23,20 @@ void main() {
     });
 
     test('classifyTransportError mapea timeout y socket', () {
+      final timeout = classifyTransportError(TimeoutException('t'));
+      expect(timeout.kind, AuthFailureKind.network);
+      expect(timeout.isTimeout, isTrue);
       expect(
-        classifyTransportError(TimeoutException('t')).kind,
-        AuthFailureKind.network,
+        timeout.userFacingMessage,
+        contains('tardando demasiado'),
       );
       expect(
         classifyTransportError(const SocketException('no route')).kind,
         AuthFailureKind.network,
+      );
+      expect(
+        classifyTransportError(const SocketException('no route')).isTimeout,
+        isFalse,
       );
     });
 

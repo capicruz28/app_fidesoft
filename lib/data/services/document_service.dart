@@ -3,7 +3,9 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 
+import '../../core/auth/auth_failure.dart';
 import '../../core/network/api_client.dart';
+import '../../core/network/http_timeouts.dart';
 
 class DocumentService {
   /// Mensaje contractual FastAPI cuando no hay boletas (solo año).
@@ -93,6 +95,7 @@ class DocumentService {
       final response = await ApiClient.get(
         '/vacaciones/boleta-pago?${Uri(queryParameters: queryParams).query}',
         headers: const {'Content-Type': 'application/json'},
+        timeout: HttpTimeouts.documents,
       );
 
       if (response.statusCode == 200) {
@@ -200,7 +203,7 @@ class DocumentService {
         );
       }
     } catch (e) {
-      if (e.toString().contains('SESSION_EXPIRED')) {
+      if (e is AuthException || e.toString().contains('SESSION_EXPIRED')) {
         rethrow;
       }
       throw Exception('Error al obtener boleta de pago: $e');
@@ -219,6 +222,7 @@ class DocumentService {
       final response = await ApiClient.get(
         '/vacaciones/certificado-cts?${Uri(queryParameters: queryParams).query}',
         headers: const {'Content-Type': 'application/json'},
+        timeout: HttpTimeouts.documents,
       );
 
       if (response.statusCode == 200) {
@@ -290,7 +294,7 @@ class DocumentService {
         );
       }
     } catch (e) {
-      if (e.toString().contains('SESSION_EXPIRED')) {
+      if (e is AuthException || e.toString().contains('SESSION_EXPIRED')) {
         rethrow;
       }
       throw Exception('Error al obtener certificado CTS: $e');
@@ -312,6 +316,7 @@ class DocumentService {
       final response = await ApiClient.get(
         '/vacaciones/documento-pago?${Uri(queryParameters: queryParams).query}',
         headers: const {'Content-Type': 'application/json'},
+        timeout: HttpTimeouts.documents,
       );
 
       if (response.statusCode == 200) {
@@ -360,7 +365,7 @@ class DocumentService {
         );
       }
     } catch (e) {
-      if (e.toString().contains('SESSION_EXPIRED')) {
+      if (e is AuthException || e.toString().contains('SESSION_EXPIRED')) {
         rethrow;
       }
       throw Exception('Error al obtener otros documentos: $e');
@@ -375,6 +380,7 @@ class DocumentService {
       final response = await ApiClient.get(
         '/vacaciones/documentos-empresa',
         headers: const {'Content-Type': 'application/json'},
+        timeout: HttpTimeouts.documents,
       );
 
       if (response.statusCode == 200) {
@@ -416,7 +422,7 @@ class DocumentService {
         );
       }
     } catch (e) {
-      if (e.toString().contains('SESSION_EXPIRED')) {
+      if (e is AuthException || e.toString().contains('SESSION_EXPIRED')) {
         rethrow;
       }
       throw Exception('Error al obtener reglamentos: $e');
@@ -431,6 +437,7 @@ class DocumentService {
       final response = await ApiClient.get(
         '/vacaciones/avisos-empresa',
         headers: const {'Content-Type': 'application/json'},
+        timeout: HttpTimeouts.documents,
       );
 
       if (response.statusCode == 200) {
@@ -472,7 +479,7 @@ class DocumentService {
         );
       }
     } catch (e) {
-      if (e.toString().contains('SESSION_EXPIRED')) {
+      if (e is AuthException || e.toString().contains('SESSION_EXPIRED')) {
         rethrow;
       }
       throw Exception('Error al obtener avisos: $e');

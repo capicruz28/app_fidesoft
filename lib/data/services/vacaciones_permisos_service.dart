@@ -132,10 +132,6 @@ class VacacionesPermisosService {
       if (response.statusCode == 200) {
         final decoded = json.decode(response.body);
 
-        // Debug: imprimir el tipo de respuesta
-        print('Tipo de respuesta: ${decoded.runtimeType}');
-        print('Respuesta completa: $decoded');
-
         // La respuesta es un objeto con paginación que contiene 'items'
         if (decoded is Map<String, dynamic>) {
           if (decoded.containsKey('items')) {
@@ -147,15 +143,10 @@ class VacacionesPermisosService {
                         SolicitudModel.fromJson(json as Map<String, dynamic>),
                   )
                   .toList();
-            } else {
-              print('Error: items no es una lista, es: ${items.runtimeType}');
-              return [];
             }
-          } else {
-            print('Error: La respuesta no contiene la clave "items"');
-            print('Claves disponibles: ${decoded.keys.toList()}');
             return [];
           }
+          return [];
         } else if (decoded is List) {
           // Por compatibilidad, si la respuesta es directamente un array
           return decoded
@@ -163,10 +154,8 @@ class VacacionesPermisosService {
                 (json) => SolicitudModel.fromJson(json as Map<String, dynamic>),
               )
               .toList();
-        } else {
-          print('Error: Tipo inesperado de respuesta: ${decoded.runtimeType}');
-          return [];
         }
+        return [];
       } else {
         final errorBody = json.decode(response.body);
         throw Exception(
@@ -175,11 +164,10 @@ class VacacionesPermisosService {
         );
       }
     } catch (e) {
-      print('Error en misSolicitudesVacaciones: $e');
       // Si el error es de tipo, intentar manejar mejor el mensaje
       if (e.toString().contains('is not a subtype')) {
         throw Exception(
-          'Error: El servidor devolvió un formato de datos inesperado. Detalle: $e',
+          'Error: El servidor devolvió un formato de datos inesperado.',
         );
       }
       throw Exception('Error de conexión: $e');
@@ -255,8 +243,7 @@ class VacacionesPermisosService {
       } else {
         return 0;
       }
-    } catch (e) {
-      print('Error al obtener conteo de pendientes: $e');
+    } catch (_) {
       return 0;
     }
   }
@@ -297,8 +284,7 @@ class VacacionesPermisosService {
       } else {
         return 0;
       }
-    } catch (e) {
-      print('Error al obtener conteo de pendientes de permisos: $e');
+    } catch (_) {
       return 0;
     }
   }
@@ -339,8 +325,7 @@ class VacacionesPermisosService {
       } else {
         return 0;
       }
-    } catch (e) {
-      print('Error al obtener conteo de pendientes de vacaciones: $e');
+    } catch (_) {
       return 0;
     }
   }
@@ -473,7 +458,6 @@ class VacacionesPermisosService {
         );
       }
     } catch (e) {
-      print('Error en pendientesAprobar: $e');
       if (e.toString().contains('is not a subtype')) {
         throw Exception(
           'Error: El servidor devolvió un formato de datos inesperado',
@@ -861,22 +845,13 @@ class VacacionesPermisosService {
         if (versionSo != null) 'version_so': versionSo,
       };
 
-      final response = await ApiClient.post(
+      await ApiClient.post(
         '/notificaciones/registrar-token',
         headers: const {'Content-Type': 'application/json; charset=UTF-8'},
         body: jsonEncode(body),
       );
-
-      if (response.statusCode == 200 || response.statusCode == 201) {
-        print('Token FCM registrado exitosamente para $codigoTrabajador');
-      } else {
-        final errorBody = json.decode(response.body);
-        print(
-          'Error al registrar token: ${errorBody['detail'] ?? response.statusCode}',
-        );
-      }
-    } catch (e) {
-      print('Error al registrar token FCM: $e');
+      // Best-effort: no loguear códigos de trabajador ni detalles de respuesta.
+    } catch (_) {
       // No lanzar excepción para que no afecte el flujo normal de la app
     }
   }

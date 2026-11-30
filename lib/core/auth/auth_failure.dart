@@ -41,8 +41,11 @@ class AuthException implements Exception {
 
   bool get isInvalidCredentials => code == invalidCredentialsCode;
 
+  bool get isTimeout => code == timeoutCode;
+
   static const sessionExpiredCode = 'SESSION_EXPIRED';
   static const invalidCredentialsCode = 'INVALID_CREDENTIALS';
+  static const timeoutCode = 'TIMEOUT';
 
   factory AuthException.sessionExpired({
     String message = sessionExpiredCode,
@@ -76,10 +79,12 @@ class AuthException implements Exception {
     String message, {
     Object? cause,
     int? statusCode,
+    String? code,
   }) {
     return AuthException(
       kind: AuthFailureKind.network,
       message: message,
+      code: code,
       statusCode: statusCode,
       cause: cause,
     );
@@ -146,6 +151,9 @@ class AuthException implements Exception {
   String get userFacingMessage {
     switch (kind) {
       case AuthFailureKind.network:
+        if (isTimeout) {
+          return 'La conexión está tardando demasiado. Verifique su red o intente más tarde.';
+        }
         return 'No se pudo conectar. Verifique su conexión a internet.';
       case AuthFailureKind.server:
         return 'El servidor no está disponible temporalmente. Intente más tarde.';
@@ -195,6 +203,7 @@ AuthException classifyTransportError(Object error) {
   if (error is TimeoutException) {
     return AuthException.network(
       'Tiempo de espera agotado',
+      code: AuthException.timeoutCode,
       cause: error,
     );
   }

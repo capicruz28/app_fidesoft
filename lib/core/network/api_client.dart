@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 import '../auth/auth_failure.dart';
 import '../auth/token_storage.dart';
 import '../config/app_config.dart';
+import 'http_timeouts.dart';
 
 class ApiClient {
   ApiClient._();
@@ -37,28 +38,43 @@ class ApiClient {
   static Future<http.Response> get(
     String path, {
     Map<String, String>? headers,
+    Duration? timeout,
   }) async {
-    return _send('GET', path, headers: headers);
+    return _send(
+      'GET',
+      path,
+      headers: headers,
+      timeout: timeout,
+    );
   }
 
   static Future<http.Response> post(
     String path, {
     Map<String, String>? headers,
     Object? body,
+    Duration? timeout,
   }) async {
-    return _send('POST', path, headers: headers, body: body);
+    return _send(
+      'POST',
+      path,
+      headers: headers,
+      body: body,
+      timeout: timeout,
+    );
   }
 
   static Future<http.Response> delete(
     String path, {
     Map<String, String>? headers,
     Map<String, String>? queryParameters,
+    Duration? timeout,
   }) async {
     return _send(
       'DELETE',
       path,
       headers: headers,
       queryParameters: queryParameters,
+      timeout: timeout,
     );
   }
 
@@ -69,6 +85,7 @@ class ApiClient {
     Object? body,
     Map<String, String>? queryParameters,
     bool retried = false,
+    Duration? timeout,
   }) async {
     // Defensa: no aplicar lógica de refresh sobre la propia petición de refresh.
     if (path == refreshPath || path.endsWith(refreshPath)) {
@@ -89,9 +106,17 @@ class ApiClient {
       mergedHeaders['Authorization'] = 'Bearer $accessToken';
     }
 
+    final effectiveTimeout = timeout ?? HttpTimeouts.standard;
+
     http.Response response;
     try {
-      response = await _dispatch(method, uri, mergedHeaders, body);
+      response = await _dispatch(
+        method,
+        uri,
+        mergedHeaders,
+        body,
+        timeout: effectiveTimeout,
+      );
     } catch (e) {
       throw classifyTransportError(e);
     }
@@ -112,28 +137,40 @@ class ApiClient {
     };
 
     try {
-      return await _dispatch(method, uri, refreshedHeaders, body);
+      return await _dispatch(
+        method,
+        uri,
+        refreshedHeaders,
+        body,
+        timeout: effectiveTimeout,
+      );
     } catch (e) {
       throw classifyTransportError(e);
     }
   }
 
+  /// Aplica [timeout] al Future de `package:http`.
+  ///
+  /// Limitación: `Future.timeout` no cancela el I/O subyacente del Client
+  /// compartido; solo deja de esperar en el aislado Dart.
   static Future<http.Response> _dispatch(
     String method,
     Uri uri,
     Map<String, String> headers,
-    Object? body,
-  ) {
+    Object? body, {
+    required Duration timeout,
+  }) {
+    final Future<http.Response> future;
     if (method == 'GET') {
-      return _client.get(uri, headers: headers);
+      future = _client.get(uri, headers: headers);
+    } else if (method == 'POST') {
+      future = _client.post(uri, headers: headers, body: body);
+    } else if (method == 'DELETE') {
+      future = _client.delete(uri, headers: headers);
+    } else {
+      throw UnsupportedError('HTTP method not supported: $method');
     }
-    if (method == 'POST') {
-      return _client.post(uri, headers: headers, body: body);
-    }
-    if (method == 'DELETE') {
-      return _client.delete(uri, headers: headers);
-    }
-    throw UnsupportedError('HTTP method not supported: $method');
+    return future.timeout(timeout);
   }
 
   /// Devuelve el nuevo access token. Single-flight solo entre callers con el
@@ -209,13 +246,15 @@ class ApiClient {
 
     final http.Response response;
     try {
-      response = await _client.post(
-        Uri.parse('$baseUrl$refreshPath'),
-        headers: const {'Content-Type': 'application/json'},
-        body: jsonEncode({'refresh_token': refreshToken}),
-      );
+      response = await _client
+          .post(
+            Uri.parse('$baseUrl$refreshPath'),
+            headers: const {'Content-Type': 'application/json'},
+            body: jsonEncode({'refresh_token': refreshToken}),
+          )
+          .timeout(HttpTimeouts.refresh);
     } catch (e) {
-      // Conectividad/TLS: conservar tokens.
+      // Conectividad/TLS/timeout: conservar tokens.
       throw classifyTransportError(e);
     }
 

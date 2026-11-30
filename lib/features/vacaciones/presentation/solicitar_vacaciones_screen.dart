@@ -88,9 +88,8 @@ class _SolicitarVacacionesScreenState extends State<SolicitarVacacionesScreen> {
         _saldo = saldo;
         _cargandoSaldo = false;
       });
-    } catch (e) {
+    } catch (_) {
       // Si hay error, continuamos sin mostrar el saldo (comportamiento preservado).
-      print('Error al cargar saldo: $e');
       if (!mounted) return;
       setState(() {
         _saldo = null;

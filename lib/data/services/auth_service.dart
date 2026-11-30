@@ -11,6 +11,7 @@ import '../models/user_profile_model.dart';
 import '../../core/auth/auth_failure.dart';
 import '../../core/auth/token_storage.dart';
 import '../../core/network/api_client.dart';
+import '../../core/network/http_timeouts.dart';
 import '../../core/config/app_config.dart';
 import '../../core/utils/permiso_remoto_parser.dart';
 
@@ -66,11 +67,16 @@ class AuthService {
     Uri uri, {
     Map<String, String>? headers,
     Object? body,
+    Duration? timeout,
   }) {
+    final Future<http.Response> future;
     if (_httpClient != null) {
-      return _httpClient!.post(uri, headers: headers, body: body);
+      future = _httpClient!.post(uri, headers: headers, body: body);
+    } else {
+      future = http.post(uri, headers: headers, body: body);
     }
-    return http.post(uri, headers: headers, body: body);
+    if (timeout == null) return future;
+    return future.timeout(timeout);
   }
 
   /// Login - Usa el nuevo endpoint OAuth2
@@ -89,6 +95,7 @@ class AuthService {
           'username': cusuar,
           'password': dclave,
         },
+        timeout: HttpTimeouts.login,
       );
 
       if (response.statusCode == 200) {
@@ -398,7 +405,9 @@ class AuthService {
       // network / server / permission / application / unknown → conservar.
       return AutoLoginOutcome.temporarilyUnavailable(e);
     } catch (e) {
-      debugPrint('Error en auto-login: $e');
+      if (kDebugMode) {
+        debugPrint('Error en auto-login');
+      }
       final classified = classifyTransportError(e);
       if (classified.isSessionExpired) {
         return AutoLoginOutcome.sessionExpired(classified);
@@ -528,7 +537,6 @@ class AuthService {
       final token = await TokenStorage.getAccessToken();
 
       if (token == null) {
-        debugPrint('No hay token de autenticación');
         return false;
       }
 
@@ -540,14 +548,10 @@ class AuthService {
       if (response.statusCode == 200) {
         final decoded = json.decode(response.body);
         final esAprobador = decoded['es_aprobador'] ?? false;
-        debugPrint('Usuario es aprobador: $esAprobador');
         return esAprobador as bool;
-      } else {
-        debugPrint('Error al verificar aprobador: ${response.statusCode}');
-        return false;
       }
-    } catch (e) {
-      debugPrint('Error al verificar aprobador por endpoint: $e');
+      return false;
+    } catch (_) {
       return false;
     }
   }
