@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../../core/auth/auth_failure.dart';
+import '../../../core/auth/session_cleanup.dart';
 import '../../../core/providers/user_provider.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_radius.dart';
@@ -64,13 +65,11 @@ class _PerfilUsuarioScreenState extends State<PerfilUsuarioScreen> {
       if (mounted) {
         if (isSessionExpiredError(e) ||
             e.toString().contains('credenciales')) {
-          final userProvider =
-              Provider.of<UserProvider>(context, listen: false);
-          userProvider.logout();
-          await _authService.logout();
-          await _authService.clearSavedCredentials();
-          if (!mounted) return;
-          Navigator.pushNamedAndRemoveUntil(context, '/login', (route) => false);
+          await SessionCleanup.endAndGoToLogin(
+            context,
+            reason: SessionClearReason.sessionExpired,
+            authService: _authService,
+          );
           return;
         }
         setState(() {

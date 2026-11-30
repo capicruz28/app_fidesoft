@@ -1,9 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
-import 'package:provider/provider.dart';
 
 import '../../../core/auth/auth_failure.dart';
-import '../../../core/providers/user_provider.dart';
+import '../../../core/auth/session_cleanup.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_radius.dart';
 import '../../../core/theme/app_spacing.dart';
@@ -13,7 +12,6 @@ import '../../../core/widgets/app_card.dart';
 import '../../../core/widgets/app_empty_state.dart';
 import '../../../core/widgets/app_error_banner.dart';
 import '../../../core/widgets/app_loading.dart';
-import '../../../data/services/auth_service.dart';
 import '../../../data/services/marcaciones_service.dart';
 
 class HistorialMarcacionesScreen extends StatefulWidget {
@@ -68,16 +66,10 @@ class _HistorialMarcacionesScreenState
       return;
     }
 
-    try {
-      Provider.of<UserProvider>(context, listen: false).logout();
-    } catch (_) {}
-    try {
-      final authService = AuthService();
-      await authService.logout().timeout(const Duration(seconds: 2));
-      await authService.clearSavedCredentials();
-    } catch (_) {}
-    if (!mounted) return;
-    Navigator.pushNamedAndRemoveUntil(context, '/login', (route) => false);
+    await SessionCleanup.endAndGoToLogin(
+      context,
+      reason: SessionClearReason.sessionExpired,
+    );
   }
 
   String _mensajeErrorAmigable(Object e) {

@@ -73,8 +73,11 @@ class TokenStorage {
     if (_debugStore != null) {
       return _debugStore!['refresh_token'];
     }
-    final token = await _secure.read(key: 'refresh_token');
-    return token;
+    try {
+      return await _secure.read(key: 'refresh_token');
+    } catch (_) {
+      return null;
+    }
   }
 
   static Future<void> setRefreshToken(String token) async {
@@ -82,7 +85,9 @@ class TokenStorage {
       _debugStore!['refresh_token'] = token;
       return;
     }
-    await _secure.write(key: 'refresh_token', value: token);
+    try {
+      await _secure.write(key: 'refresh_token', value: token);
+    } catch (_) {}
   }
 
   static Future<void> clearRefreshToken() async {
@@ -90,7 +95,9 @@ class TokenStorage {
       _debugStore!.remove('refresh_token');
       return;
     }
-    await _secure.delete(key: 'refresh_token');
+    try {
+      await _secure.delete(key: 'refresh_token');
+    } catch (_) {}
   }
 
   static Future<void> clearAllTokens() async {

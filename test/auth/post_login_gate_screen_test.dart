@@ -2,7 +2,11 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:app_fidesoft/core/auth/auth_failure.dart';
+import 'package:app_fidesoft/core/auth/session_cleanup.dart';
+import 'package:app_fidesoft/core/auth/token_storage.dart';
 import 'package:app_fidesoft/core/theme/app_colors.dart';
 import 'package:app_fidesoft/core/theme/app_theme.dart';
 import 'package:app_fidesoft/core/widgets/app_button.dart';
@@ -38,7 +42,6 @@ class _FakeAvisosService extends AvisosService {
     this.delayed,
   });
 
-  /// Cola de respuestas sucesivas (útil para reconsulta tras pop false/null).
   List<AvisoPendienteResponse>? responses;
   Object? error;
   Completer<AvisoPendienteResponse>? delayed;
@@ -90,6 +93,7 @@ Future<void> _pumpGate(
       ),
       routes: {
         '/dashboard': (_) => const Scaffold(body: Text('DASHBOARD')),
+        '/login': (_) => const Scaffold(body: Text('LOGIN')),
       },
     ),
   );
@@ -97,6 +101,17 @@ Future<void> _pumpGate(
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  setUp(() async {
+    SharedPreferences.setMockInitialValues({});
+    TokenStorage.debugClear();
+    SessionCleanup.debugReset(clearRegistrations: true);
+  });
+
+  tearDown(() {
+    TokenStorage.debugClear();
+    SessionCleanup.debugReset(clearRegistrations: true);
+  });
 
   group('PostLoginGateScreen', () {
     testWidgets('muestra loading y texto de verificación', (tester) async {
@@ -111,12 +126,13 @@ void main() {
       expect(find.text('Verificando avisos...'), findsOneWidget);
       expect(find.byKey(const Key('gate_brand')), findsOneWidget);
       expect(find.text('Omitir por ahora'), findsNothing);
+      expect(find.byKey(const Key('btn_omitir')), findsNothing);
 
       delayed.complete(_sinPendiente());
       await tester.pumpAndSettle();
     });
 
-    testWidgets('sin aviso pendiente navega a dashboard', (tester) async {
+    testWidgets('sesión válida sin aviso navega a dashboard', (tester) async {
       final avisos = _FakeAvisosService(responses: [_sinPendiente()]);
 
       await _pumpGate(tester, avisos: avisos);
@@ -141,9 +157,6 @@ void main() {
           presentCount++;
           presented = aviso;
           presentedColor = color;
-          // Sustituto de test del push a AvisoPendienteScreen (producción).
-          // No montamos AvisoPendienteScreen aquí: su layout con AppTheme
-          // (ElevatedButton en Row) se moderniza en B2-C.
           Navigator.push<void>(
             context,
             MaterialPageRoute(
@@ -229,9 +242,11 @@ void main() {
       expect(find.text('DASHBOARD'), findsOneWidget);
     });
 
-    testWidgets('error muestra mensaje y botones', (tester) async {
+    testWidgets('error de red con token: Reintentar + Continuar, sin Omitir',
+        (tester) async {
+      TokenStorage.debugUseMemoryStore({'access_token': 'tok'});
       final avisos = _FakeAvisosService(
-        error: Exception('fallo de red'),
+        error: AuthException.network('fallo de red'),
       );
 
       await _pumpGate(tester, avisos: avisos);
@@ -239,16 +254,53 @@ void main() {
 
       expect(find.byKey(const Key('gate_error_banner')), findsOneWidget);
       expect(find.byType(AppErrorBanner), findsOneWidget);
-      expect(find.textContaining('fallo de red'), findsOneWidget);
+      expect(
+        find.textContaining('No se pudo conectar'),
+        findsOneWidget,
+      );
       expect(find.byKey(const Key('btn_reintentar')), findsOneWidget);
-      expect(find.text('Reintentar'), findsOneWidget);
-      expect(find.byKey(const Key('btn_omitir')), findsOneWidget);
-      expect(find.text('Omitir por ahora'), findsOneWidget);
-      expect(find.byType(AppLoading), findsNothing);
+      expect(find.byKey(const Key('btn_continuar_sesion')), findsOneWidget);
+      expect(find.byKey(const Key('btn_omitir')), findsNothing);
+      expect(find.text('Omitir por ahora'), findsNothing);
+      expect(find.text('DASHBOARD'), findsNothing);
+    });
+
+    testWidgets('error 5xx con token muestra Continuar', (tester) async {
+      TokenStorage.debugUseMemoryStore({'access_token': 'tok'});
+      final avisos = _FakeAvisosService(
+        error: const AuthException(
+          kind: AuthFailureKind.server,
+          message: 'Error del servidor',
+          statusCode: 503,
+        ),
+      );
+
+      await _pumpGate(tester, avisos: avisos);
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('btn_reintentar')), findsOneWidget);
+      expect(find.byKey(const Key('btn_continuar_sesion')), findsOneWidget);
+      expect(find.text('DASHBOARD'), findsNothing);
+    });
+
+    testWidgets('error de red sin token: Reintentar sin Continuar ni dashboard',
+        (tester) async {
+      TokenStorage.debugUseMemoryStore({});
+      final avisos = _FakeAvisosService(
+        error: Exception('sin sesión local'),
+      );
+
+      await _pumpGate(tester, avisos: avisos);
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('btn_reintentar')), findsOneWidget);
+      expect(find.byKey(const Key('btn_continuar_sesion')), findsNothing);
+      expect(find.byKey(const Key('btn_omitir')), findsNothing);
       expect(find.text('DASHBOARD'), findsNothing);
     });
 
     testWidgets('Reintentar dispara nueva consulta', (tester) async {
+      TokenStorage.debugUseMemoryStore({'access_token': 'tok'});
       final avisos = _FakeAvisosService(error: Exception('temporal'));
 
       await _pumpGate(tester, avisos: avisos);
@@ -265,25 +317,43 @@ void main() {
       expect(find.text('DASHBOARD'), findsOneWidget);
     });
 
-    testWidgets('Omitir por ahora navega a dashboard solo en error',
-        (tester) async {
-      final delayed = Completer<AvisoPendienteResponse>();
-      final avisos = _FakeAvisosService(delayed: delayed);
+    testWidgets('Continuar con token local navega a dashboard', (tester) async {
+      TokenStorage.debugUseMemoryStore({'access_token': 'tok-local'});
+      final avisos = _FakeAvisosService(
+        error: AuthException.network('red'),
+      );
 
       await _pumpGate(tester, avisos: avisos);
-      await tester.pump();
-
-      // Durante carga no debe existir Omitir.
-      expect(find.text('Omitir por ahora'), findsNothing);
-
-      delayed.completeError(Exception('SESSION_EXPIRED'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Omitir por ahora'), findsOneWidget);
-      await tester.tap(find.byKey(const Key('btn_omitir')));
+      await tester.tap(find.byKey(const Key('btn_continuar_sesion')));
       await tester.pumpAndSettle();
 
       expect(find.text('DASHBOARD'), findsOneWidget);
+    });
+
+    testWidgets('sesión expirada limpia y redirige a login sin Omitir',
+        (tester) async {
+      TokenStorage.debugUseMemoryStore({
+        'access_token': 'old',
+        'refresh_token': 'old-r',
+      });
+      SharedPreferences.setMockInitialValues({
+        'codigo_trabajador': 'TRA',
+        'permiso_remoto': true,
+      });
+
+      final avisos = _FakeAvisosService(
+        error: AuthException.sessionExpired(),
+      );
+
+      await _pumpGate(tester, avisos: avisos);
+      await tester.pumpAndSettle();
+
+      expect(find.text('LOGIN'), findsOneWidget);
+      expect(find.text('DASHBOARD'), findsNothing);
+      expect(find.byKey(const Key('btn_omitir')), findsNothing);
+      expect(await TokenStorage.getAccessToken(), isNull);
     });
 
     testWidgets('tema claro', (tester) async {
@@ -316,7 +386,9 @@ void main() {
       await tester.pumpAndSettle();
     });
 
-    testWidgets('pantalla pequeña sin overflow', (tester) async {
+    testWidgets('pantalla pequeña sin overflow (error red con token)',
+        (tester) async {
+      TokenStorage.debugUseMemoryStore({'access_token': 'tok'});
       final avisos = _FakeAvisosService(error: Exception('error largo ' * 20));
 
       await _pumpGate(
@@ -328,6 +400,7 @@ void main() {
 
       expect(tester.takeException(), isNull);
       expect(find.byType(SingleChildScrollView), findsOneWidget);
+      // Reintentar + Continuar
       expect(find.byType(AppButton), findsNWidgets(2));
     });
   });

@@ -3,6 +3,10 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'package:app_fidesoft/core/auth/session_cleanup.dart';
+import 'package:app_fidesoft/core/auth/token_storage.dart';
 import 'package:app_fidesoft/core/theme/app_colors.dart';
 import 'package:app_fidesoft/core/theme/app_theme.dart';
 import 'package:app_fidesoft/core/widgets/app_button.dart';
@@ -128,6 +132,18 @@ Future<void> _pumpIntegrated(
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+    TokenStorage.debugClear();
+    TokenStorage.debugUseMemoryStore({});
+    SessionCleanup.debugReset(clearRegistrations: true);
+  });
+
+  tearDown(() {
+    TokenStorage.debugClear();
+    SessionCleanup.debugReset(clearRegistrations: true);
+  });
+
   group('Integración Gate ↔ Aviso', () {
     testWidgets('Flujo A — sin aviso pendiente va a dashboard', (tester) async {
       final avisos = _IntegrationAvisosService(pendienteQueue: [_sinAviso()]);
@@ -224,7 +240,7 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('Flujo D — error Gate, Reintentar y Omitir', (tester) async {
+    testWidgets('Flujo D — error Gate, Reintentar sin Omitir', (tester) async {
       final avisos = _IntegrationAvisosService(pendienteQueue: [_sinAviso()]);
       // Forzar error en primera consulta
       var failOnce = true;
@@ -245,6 +261,7 @@ void main() {
           home: PostLoginGateScreen(avisosService: flaky),
           routes: {
             '/dashboard': (_) => const Scaffold(body: Text('DASHBOARD')),
+            '/login': (_) => const Scaffold(body: Text('LOGIN')),
           },
         ),
       );
@@ -252,7 +269,8 @@ void main() {
 
       expect(find.byType(AppErrorBanner), findsOneWidget);
       expect(find.text('Reintentar'), findsOneWidget);
-      expect(find.text('Omitir por ahora'), findsOneWidget);
+      expect(find.text('Omitir por ahora'), findsNothing);
+      expect(find.byKey(const Key('btn_omitir')), findsNothing);
       expect(find.text('DASHBOARD'), findsNothing);
 
       await tester.tap(find.byKey(const Key('btn_reintentar')));
@@ -260,7 +278,8 @@ void main() {
       expect(find.text('DASHBOARD'), findsOneWidget);
     });
 
-    testWidgets('Flujo D — Omitir por ahora mantiene bypass a dashboard',
+    testWidgets(
+        'Flujo D — sin Omitir: error persistente no permite bypass inseguro',
         (tester) async {
       final flaky = _FlakyPendienteService(
         inner: _IntegrationAvisosService(pendienteQueue: [_conAviso()]),
@@ -273,15 +292,16 @@ void main() {
           home: PostLoginGateScreen(avisosService: flaky),
           routes: {
             '/dashboard': (_) => const Scaffold(body: Text('DASHBOARD')),
+            '/login': (_) => const Scaffold(body: Text('LOGIN')),
           },
         ),
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Omitir por ahora'), findsOneWidget);
-      await tester.tap(find.byKey(const Key('btn_omitir')));
-      await tester.pumpAndSettle();
-      expect(find.text('DASHBOARD'), findsOneWidget);
+      expect(find.text('Omitir por ahora'), findsNothing);
+      expect(find.byKey(const Key('btn_omitir')), findsNothing);
+      expect(find.text('Reintentar'), findsOneWidget);
+      expect(find.text('DASHBOARD'), findsNothing);
     });
 
     testWidgets('Flujo E — fallo visualizado no bloquea documento',

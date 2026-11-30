@@ -9,6 +9,8 @@ import 'package:app_fidesoft/core/theme/app_theme.dart';
 import 'package:app_fidesoft/core/theme/theme_provider.dart';
 import 'package:app_fidesoft/data/models/user_model.dart';
 import 'package:app_fidesoft/data/services/auth_service.dart';
+import 'package:app_fidesoft/core/auth/session_cleanup.dart';
+import 'package:app_fidesoft/core/auth/token_storage.dart';
 import 'package:app_fidesoft/features/shell/presentation/perfil_tab_screen.dart';
 
 /// Stub de [UserProvider] solo para forzar el resultado de [esAprobador]
@@ -113,6 +115,16 @@ Future<void> _scrollTo(WidgetTester tester, Finder finder) async {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  setUp(() {
+    TokenStorage.debugUseMemoryStore({});
+    SessionCleanup.debugReset();
+  });
+
+  tearDown(() {
+    TokenStorage.debugClear();
+    SessionCleanup.debugReset();
+  });
 
   group('PerfilTabScreen', () {
     testWidgets('cabecera muestra nombre, correo, RUC e iniciales',
@@ -223,6 +235,11 @@ void main() {
     });
 
     testWidgets('cerrar sesión navega a login', (tester) async {
+      TokenStorage.debugUseMemoryStore({
+        'access_token': 'tok',
+        'refresh_token': 'ref',
+      });
+      SessionCleanup.debugReset();
       final auth = _FakeAuthService();
       await _pumpPerfil(tester, authService: auth);
       await _scrollTo(tester, find.text('Cerrar sesión'));
@@ -231,6 +248,8 @@ void main() {
       expect(auth.logoutCalled, isTrue);
       expect(auth.clearCredentialsCalled, isTrue);
       expect(find.text('login-screen'), findsOneWidget);
+      TokenStorage.debugClear();
+      SessionCleanup.debugReset();
     });
 
     testWidgets('sin overflow en layout estrecho', (tester) async {

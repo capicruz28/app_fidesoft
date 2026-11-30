@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/auth/auth_failure.dart';
+import '../../../core/auth/session_cleanup.dart';
+import '../../../core/auth/token_storage.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_radius.dart';
 import '../../../core/theme/app_spacing.dart';
@@ -44,6 +47,13 @@ class _PostLoginGateScreenState extends State<PostLoginGateScreen> {
       widget._avisosService ?? AvisosService();
   bool _didRoute = false;
   String _error = '';
+  bool _isAuthError = false;
+  bool _busy = false;
+
+  /// Política T2.3-D: tras login/autoLogin exitoso, un fallo de red/servidor
+  /// en avisos no implica sesión inválida. Solo se ofrece "Continuar" si aún
+  /// hay access token local (evidencia de sesión). Nunca tras sesión expirada.
+  bool _canContinueWithLocalSession = false;
 
   @override
   void initState() {
@@ -54,8 +64,13 @@ class _PostLoginGateScreenState extends State<PostLoginGateScreen> {
   }
 
   Future<void> _verificarYAbrir() async {
-    if (_didRoute) return;
-    setState(() => _error = '');
+    if (_didRoute || _busy) return;
+    setState(() {
+      _error = '';
+      _isAuthError = false;
+      _canContinueWithLocalSession = false;
+      _busy = true;
+    });
 
     try {
       final resp = await _avisosService.obtenerAvisoPendiente();
@@ -86,29 +101,71 @@ class _PostLoginGateScreenState extends State<PostLoginGateScreen> {
 
         if (!mounted) return;
         if (ok == true) {
-          Navigator.pushNamedAndRemoveUntil(
-            context,
-            '/dashboard',
-            (route) => false,
-          );
+          _goDashboard();
         } else {
           // Si no aceptó, volver a intentar la verificación.
           _didRoute = false;
+          setState(() => _busy = false);
           await _verificarYAbrir();
         }
       } else {
-        Navigator.pushNamedAndRemoveUntil(
-          context,
-          '/dashboard',
-          (route) => false,
-        );
+        _goDashboard();
       }
     } catch (e) {
       if (!mounted) return;
+
+      if (isSessionExpiredError(e)) {
+        setState(() {
+          _busy = false;
+          _isAuthError = true;
+          _error = 'Tu sesión ha expirado. Debes iniciar sesión nuevamente.';
+        });
+        await SessionCleanup.endAndGoToLogin(
+          context,
+          reason: SessionClearReason.sessionExpired,
+        );
+        return;
+      }
+
+      final token = await TokenStorage.getAccessToken();
+      final hasLocalSession = token != null && token.isNotEmpty;
+
+      if (!mounted) return;
       setState(() {
-        _error = e.toString();
+        _busy = false;
+        _isAuthError = false;
+        _canContinueWithLocalSession = hasLocalSession;
+        _error = e is AuthException
+            ? e.userFacingMessage
+            : e.toString().replaceFirst('Exception: ', '');
       });
+    } finally {
+      if (mounted && !_didRoute) {
+        setState(() => _busy = false);
+      }
     }
+  }
+
+  void _goDashboard() {
+    Navigator.pushNamedAndRemoveUntil(
+      context,
+      '/dashboard',
+      (route) => false,
+    );
+  }
+
+  Future<void> _continuarConSesionLocal() async {
+    final token = await TokenStorage.getAccessToken();
+    if (!mounted) return;
+    if (token == null || token.isEmpty) {
+      await SessionCleanup.endAndGoToLogin(
+        context,
+        reason: SessionClearReason.sessionExpired,
+      );
+      return;
+    }
+    _didRoute = true;
+    _goDashboard();
   }
 
   @override
@@ -174,24 +231,22 @@ class _PostLoginGateScreenState extends State<PostLoginGateScreen> {
                         message: _error,
                       ),
                       const SizedBox(height: AppSpacing.md),
-                      AppButton(
-                        key: const Key('btn_reintentar'),
-                        label: 'Reintentar',
-                        onPressed: _verificarYAbrir,
-                      ),
-                      const SizedBox(height: AppSpacing.xs),
-                      AppButton(
-                        key: const Key('btn_omitir'),
-                        label: 'Omitir por ahora',
-                        variant: AppButtonVariant.text,
-                        onPressed: () {
-                          Navigator.pushNamedAndRemoveUntil(
-                            context,
-                            '/dashboard',
-                            (route) => false,
-                          );
-                        },
-                      ),
+                      if (!_isAuthError) ...[
+                        AppButton(
+                          key: const Key('btn_reintentar'),
+                          label: 'Reintentar',
+                          onPressed: _busy ? null : _verificarYAbrir,
+                        ),
+                        if (_canContinueWithLocalSession) ...[
+                          const SizedBox(height: AppSpacing.xs),
+                          AppButton(
+                            key: const Key('btn_continuar_sesion'),
+                            label: 'Continuar',
+                            variant: AppButtonVariant.text,
+                            onPressed: _busy ? null : _continuarConSesionLocal,
+                          ),
+                        ],
+                      ],
                     ],
                   ],
                 ),

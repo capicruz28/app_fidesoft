@@ -1,8 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
 
 import '../../../core/auth/auth_failure.dart';
-import '../../../core/providers/user_provider.dart';
+import '../../../core/auth/session_cleanup.dart';
 import '../../../core/storage/device_token_storage.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
@@ -11,7 +10,6 @@ import '../../../core/theme/module_theme.dart';
 import '../../../core/utils/device_info_helper.dart';
 import '../../../core/widgets/app_button.dart';
 import '../../../core/widgets/app_loading.dart';
-import '../../../data/services/auth_service.dart';
 import '../../../data/services/marcaciones_service.dart';
 
 /// Entrada a Marcaciones reutilizando el mismo flujo de verificación/registro
@@ -45,16 +43,10 @@ Future<void> openMarcacionesEntry(
       return;
     }
 
-    try {
-      Provider.of<UserProvider>(context, listen: false).logout();
-    } catch (_) {}
-    try {
-      final authService = AuthService();
-      await authService.logout().timeout(const Duration(seconds: 2));
-      await authService.clearSavedCredentials();
-    } catch (_) {}
-    if (!context.mounted) return;
-    Navigator.pushNamedAndRemoveUntil(context, '/login', (route) => false);
+    await SessionCleanup.endAndGoToLogin(
+      context,
+      reason: SessionClearReason.sessionExpired,
+    );
   }
 
   bool isSessionExpired(Object e) {

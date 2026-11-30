@@ -1,9 +1,8 @@
 // lib/features/vacaciones/presentation/mis_solicitudes_screen.dart
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
 
 import '../../../../core/auth/auth_failure.dart';
-import '../../../../core/providers/user_provider.dart';
+import '../../../../core/auth/session_cleanup.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/theme/app_typography.dart';
@@ -12,7 +11,6 @@ import '../../../../core/widgets/app_empty_state.dart';
 import '../../../../core/widgets/app_error_banner.dart';
 import '../../../../core/widgets/app_loading.dart';
 import '../../../../data/models/solicitud_model.dart';
-import '../../../../data/services/auth_service.dart';
 import '../../../../data/services/vacaciones_permisos_service.dart';
 import 'anular_solicitud_dialog.dart';
 import 'detalle_solicitud_screen.dart';
@@ -58,16 +56,10 @@ class _MisSolicitudesScreenState extends State<MisSolicitudesScreen> {
       await widget._onSessionExpiredForTest!(context);
       return;
     }
-    try {
-      Provider.of<UserProvider>(context, listen: false).logout();
-    } catch (_) {}
-    try {
-      final authService = AuthService();
-      await authService.logout().timeout(const Duration(seconds: 2));
-      await authService.clearSavedCredentials();
-    } catch (_) {}
-    if (!mounted) return;
-    Navigator.pushNamedAndRemoveUntil(context, '/login', (route) => false);
+    await SessionCleanup.endAndGoToLogin(
+      context,
+      reason: SessionClearReason.sessionExpired,
+    );
   }
 
   Future<SolicitudModel> _enrichWithAprobaciones(SolicitudModel s) async {

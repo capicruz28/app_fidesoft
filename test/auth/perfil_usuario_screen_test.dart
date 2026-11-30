@@ -5,6 +5,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:app_fidesoft/core/auth/session_cleanup.dart';
+import 'package:app_fidesoft/core/auth/token_storage.dart';
 import 'package:app_fidesoft/core/providers/user_provider.dart';
 import 'package:app_fidesoft/core/theme/app_theme.dart';
 import 'package:app_fidesoft/core/widgets/app_error_banner.dart';
@@ -381,6 +383,11 @@ void main() {
 
     testWidgets('SESSION_EXPIRED navega a login y limpia sesión',
         (tester) async {
+      TokenStorage.debugUseMemoryStore({
+        'access_token': 'old',
+        'refresh_token': 'old-r',
+      });
+      SessionCleanup.debugReset();
       final auth = _FakeAuthService(
         error: Exception('SESSION_EXPIRED'),
       );
@@ -391,8 +398,12 @@ void main() {
 
       expect(find.text('login-screen'), findsOneWidget);
       expect(auth.logoutCalled, isTrue);
-      expect(auth.clearCredentialsCalled, isTrue);
+      // sessionExpired conserva Recordarme (T2.3).
+      expect(auth.clearCredentialsCalled, isFalse);
       expect(user.currentUser, isNull);
+      expect(await TokenStorage.getAccessToken(), isNull);
+      TokenStorage.debugClear();
+      SessionCleanup.debugReset();
     });
   });
 }

@@ -9,6 +9,7 @@ import 'core/bootstrap/app_bootstrap.dart';
 import 'core/theme/app_theme.dart';
 import 'core/theme/theme_provider.dart';
 import 'core/providers/user_provider.dart';
+import 'features/shell/activity/activity_feed_loader.dart';
 import 'features/auth/presentation/login_screen.dart';
 import 'features/auth/presentation/splash_screen.dart';
 import 'features/auth/presentation/perfil_usuario_screen.dart';
@@ -39,6 +40,9 @@ import 'core/navigation/app_navigator.dart';
 void main() {
   // Única operación síncrona imprescindible antes de la primera interfaz.
   WidgetsFlutterBinding.ensureInitialized();
+
+  // Caché de actividad se limpia en logout centralizado.
+  ActivityFeedLoader.ensureCleanupRegistration();
 
   // Tema por defecto (claro). La preferencia guardada se aplica en background.
   final themeProvider = ThemeProvider();

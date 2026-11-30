@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../../core/auth/session_cleanup.dart';
 import '../../../core/providers/user_provider.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_radius.dart';
@@ -9,7 +10,6 @@ import '../../../core/theme/app_typography.dart';
 import '../../../core/theme/theme_provider.dart';
 import '../../../core/widgets/app_card.dart';
 import '../../../core/widgets/app_section_header.dart';
-import '../../../data/services/auth_service.dart';
 import '../../../data/services/vacaciones_permisos_service.dart';
 import '../../marcaciones/presentation/marcaciones_entry.dart';
 
@@ -758,18 +758,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
         Navigator.pop(context); // Cierra el Drawer
 
         if (isLogout) {
-          // 1. Limpia la información del usuario en el provider
-          userProvider.logout();
-          // 2. Limpia el token de autenticación
-          final authService = AuthService();
-          await authService.logout();
-          // 3. Limpiar credenciales guardadas al hacer logout explícito
-          await authService.clearSavedCredentials();
-          // 4. Navega al login y limpia todas las rutas anteriores
-          Navigator.pushNamedAndRemoveUntil(
+          await SessionCleanup.endAndGoToLogin(
             context,
-            '/login',
-            (route) => false,
+            reason: SessionClearReason.manualLogout,
           );
         } else if (route == '/dashboard') {
           // Si hace clic en Módulos Principales, simplemente cierra el drawer o navega sin animación

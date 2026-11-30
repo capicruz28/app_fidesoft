@@ -1,3 +1,4 @@
+import '../../../core/auth/session_cleanup.dart';
 import '../../../data/services/document_service.dart';
 import '../../../data/services/vacaciones_permisos_service.dart';
 import 'activity_item.dart';
@@ -52,10 +53,19 @@ class ActivityFeedLoader {
   static ActivityFeedResult? _cache;
   static Future<ActivityFeedResult>? _inFlight;
 
-  /// Invalida cache (tests / logout futuro).
+  static bool _cleanupRegistered = false;
+
+  /// Invalida cache en memoria (logout / cambio de usuario).
   static void clearCache() {
     _cache = null;
     _inFlight = null;
+  }
+
+  /// Registra [clearCache] en [SessionCleanup] (idempotente).
+  static void ensureCleanupRegistration() {
+    if (_cleanupRegistered) return;
+    _cleanupRegistered = true;
+    SessionCleanup.registerCacheClearer(clearCache);
   }
 
   Future<ActivityFeedResult> load({bool forceRefresh = false}) async {

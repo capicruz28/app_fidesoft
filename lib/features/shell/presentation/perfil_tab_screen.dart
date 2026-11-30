@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../../core/auth/session_cleanup.dart';
 import '../../../core/providers/user_provider.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_radius.dart';
@@ -22,16 +23,12 @@ class PerfilTabScreen extends StatelessWidget {
   /// Inyectable solo para tests; en producción se usa [AuthService] real.
   final AuthService? _authService;
 
-  Future<void> _cerrarSesion(BuildContext context) async {
-    final userProvider = context.read<UserProvider>();
-    final authService = _authService ?? AuthService();
-
-    userProvider.logout();
-    await authService.logout();
-    await authService.clearSavedCredentials();
-
-    if (!context.mounted) return;
-    Navigator.pushNamedAndRemoveUntil(context, '/login', (route) => false);
+  Future<void> _cerrarSesion(BuildContext context) {
+    return SessionCleanup.endAndGoToLogin(
+      context,
+      reason: SessionClearReason.manualLogout,
+      authService: _authService,
+    );
   }
 
   static String _initials(String name) {
