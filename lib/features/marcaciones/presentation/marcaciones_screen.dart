@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
@@ -10,10 +11,12 @@ import '../../../core/theme/app_radius.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/theme/app_typography.dart';
 import '../../../core/theme/module_theme.dart';
+import '../../../core/widgets/app_button.dart';
 import '../../../core/widgets/app_card.dart';
 import '../../../core/widgets/app_error_banner.dart';
 import '../../../core/widgets/app_loading.dart';
 import '../../../core/widgets/app_status_tag.dart';
+import '../../../data/services/auth_service.dart';
 import '../../../data/services/marcaciones_service.dart';
 
 class _TipoMarcacion {
@@ -51,13 +54,28 @@ const _tiposMarcacion = [
   ),
 ];
 
+/// Estados de UI para la caja de ubicación (solo presentación).
+enum _UbicacionUiEstado {
+  desconocido,
+  permisoConcedido,
+  obteniendo,
+  obtenida,
+  noDisponible,
+  gpsDesactivado,
+  permisoDenegado,
+  rechazadaSeguridad,
+}
+
 class MarcacionesScreen extends StatefulWidget {
   const MarcacionesScreen({
     super.key,
     MarcacionesService? marcacionesService,
-  }) : _marcacionesService = marcacionesService;
+    Future<void> Function(BuildContext context)? onSessionExpiredForTest,
+  })  : _marcacionesService = marcacionesService,
+        _onSessionExpiredForTest = onSessionExpiredForTest;
 
   final MarcacionesService? _marcacionesService;
+  final Future<void> Function(BuildContext context)? _onSessionExpiredForTest;
 
   @override
   State<MarcacionesScreen> createState() => _MarcacionesScreenState();
@@ -70,15 +88,68 @@ class _MarcacionesScreenState extends State<MarcacionesScreen> {
   bool _isLoadingEstado = true;
   bool _isVerificandoDispositivo = true;
   bool _isMarcando = false;
-  bool _ubicacionLista = false;
   bool _dispositivoPermitido = true;
+  bool _handlingSessionExpired = false;
   String? _errorIntegridad;
   String? _errorEstado;
+  _UbicacionUiEstado _ubicacionEstado = _UbicacionUiEstado.desconocido;
 
   @override
   void initState() {
     super.initState();
     _iniciarPantalla();
+  }
+
+  bool _isSessionExpired(Object e) {
+    final msg = e.toString();
+    return msg.contains('SESSION_EXPIRED') || msg.contains('credenciales');
+  }
+
+  Future<void> _handleSessionExpired() async {
+    if (_handlingSessionExpired) return;
+    _handlingSessionExpired = true;
+
+    if (widget._onSessionExpiredForTest != null) {
+      await widget._onSessionExpiredForTest!(context);
+      return;
+    }
+
+    try {
+      Provider.of<UserProvider>(context, listen: false).logout();
+    } catch (_) {}
+    try {
+      final authService = AuthService();
+      await authService.logout().timeout(const Duration(seconds: 2));
+      await authService.clearSavedCredentials();
+    } catch (_) {}
+    if (!mounted) return;
+    Navigator.pushNamedAndRemoveUntil(context, '/login', (route) => false);
+  }
+
+  String _mensajeUsuario(Object e) {
+    final texto = e.toString();
+    if (texto.startsWith('Exception: ')) {
+      return texto.substring('Exception: '.length);
+    }
+    return texto;
+  }
+
+  String _mensajeErrorAmigable(Object e, {required String fallback}) {
+    if (_isSessionExpired(e)) {
+      return 'Tu sesión ha expirado. Inicia sesión nuevamente.';
+    }
+    final raw = _mensajeUsuario(e);
+    if (raw.contains('Error de conexión') ||
+        raw.contains('SocketException') ||
+        raw.contains('TimeoutException') ||
+        raw.contains('Failed host lookup')) {
+      return 'No se pudo conectar. Verifica tu conexión e inténtalo de nuevo.';
+    }
+    // Evitar cadenas técnicas anidadas excesivas.
+    if (raw.contains('Exception:') || raw.length > 160) {
+      return fallback;
+    }
+    return raw;
   }
 
   Future<void> _iniciarPantalla() async {
@@ -140,22 +211,44 @@ class _MarcacionesScreenState extends State<MarcacionesScreen> {
       });
     } catch (e) {
       if (!mounted) return;
+      if (_isSessionExpired(e)) {
+        setState(() {
+          _isLoadingEstado = false;
+          _errorEstado = null;
+        });
+        await _handleSessionExpired();
+        return;
+      }
       setState(() {
         _isLoadingEstado = false;
-        _errorEstado = e.toString();
+        _errorEstado = _mensajeErrorAmigable(
+          e,
+          fallback: 'No se pudo cargar el estado del día. Inténtalo de nuevo.',
+        );
       });
     }
   }
 
   Future<void> _verificarUbicacion() async {
     try {
-      final serviceEnabled =
+      final serviceEnabled = await Geolocator.isLocationServiceEnabled();
+      if (!serviceEnabled) {
+        if (!mounted) return;
+        setState(() => _ubicacionEstado = _UbicacionUiEstado.gpsDesactivado);
+        return;
+      }
+
+      final otorgado =
           await MarcacionSecurityGuard.permisoUbicacionOtorgado();
       if (!mounted) return;
-      setState(() => _ubicacionLista = serviceEnabled);
+      setState(() {
+        _ubicacionEstado = otorgado
+            ? _UbicacionUiEstado.permisoConcedido
+            : _UbicacionUiEstado.permisoDenegado;
+      });
     } catch (_) {
       if (!mounted) return;
-      setState(() => _ubicacionLista = false);
+      setState(() => _ubicacionEstado = _UbicacionUiEstado.noDisponible);
     }
   }
 
@@ -196,6 +289,7 @@ class _MarcacionesScreenState extends State<MarcacionesScreen> {
       }
 
       // 3) GPS seguro (bloquea Fake GPS)
+      setState(() => _ubicacionEstado = _UbicacionUiEstado.obteniendo);
       final position = await MarcacionSecurityGuard.obtenerPosicionSegura();
       final token = await DeviceTokenStorage.getOrCreate();
 
@@ -210,7 +304,7 @@ class _MarcacionesScreenState extends State<MarcacionesScreen> {
       if (!mounted) return;
 
       setState(() {
-        _ubicacionLista = true;
+        _ubicacionEstado = _UbicacionUiEstado.obtenida;
         _isMarcando = false;
       });
 
@@ -224,22 +318,45 @@ class _MarcacionesScreenState extends State<MarcacionesScreen> {
       await _cargarEstadoActual();
     } catch (e) {
       if (!mounted) return;
-      setState(() => _isMarcando = false);
+
+      if (_isSessionExpired(e)) {
+        setState(() => _isMarcando = false);
+        await _handleSessionExpired();
+        return;
+      }
+
+      final msg = e.toString();
+      _UbicacionUiEstado? ubicacionTrasError;
+      if (msg.contains('Fake GPS') || msg.contains('ubicación falsa')) {
+        ubicacionTrasError = _UbicacionUiEstado.rechazadaSeguridad;
+      } else if (msg.contains('Activa el GPS')) {
+        ubicacionTrasError = _UbicacionUiEstado.gpsDesactivado;
+      } else if (msg.contains('permiso de ubicación') ||
+          msg.contains('permiso de ubicación está bloqueado')) {
+        ubicacionTrasError = _UbicacionUiEstado.permisoDenegado;
+      } else if (_ubicacionEstado == _UbicacionUiEstado.obteniendo) {
+        ubicacionTrasError = _UbicacionUiEstado.noDisponible;
+      }
+
+      setState(() {
+        _isMarcando = false;
+        if (ubicacionTrasError != null) {
+          _ubicacionEstado = ubicacionTrasError;
+        }
+      });
+
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(_mensajeUsuario(e)),
+          content: Text(
+            _mensajeErrorAmigable(
+              e,
+              fallback: 'No se pudo registrar la marcación. Inténtalo de nuevo.',
+            ),
+          ),
           backgroundColor: AppColors.error,
         ),
       );
     }
-  }
-
-  String _mensajeUsuario(Object e) {
-    final texto = e.toString();
-    if (texto.startsWith('Exception: ')) {
-      return texto.substring('Exception: '.length);
-    }
-    return texto;
   }
 
   @override
@@ -279,6 +396,7 @@ class _MarcacionesScreenState extends State<MarcacionesScreen> {
         actions: [
           if (_dispositivoPermitido)
             IconButton(
+              key: const Key('marcaciones_historial'),
               tooltip: 'Historial',
               icon: const Icon(Icons.history_rounded),
               onPressed: () {
@@ -295,11 +413,17 @@ class _MarcacionesScreenState extends State<MarcacionesScreen> {
         ],
       ),
       body: _isVerificandoDispositivo
-          ? const AppLoading(message: 'Verificando dispositivo...')
+          ? const AppLoading(
+              key: Key('marcaciones_loading_device'),
+              message: 'Verificando dispositivo...',
+            )
           : !_dispositivoPermitido
               ? _buildBloqueoIntegridad(primaryColor, isDark)
               : _isLoadingEstado
-                  ? const AppLoading(message: 'Cargando estado del día...')
+                  ? const AppLoading(
+                      key: Key('marcaciones_loading_estado'),
+                      message: 'Cargando estado del día...',
+                    )
                   : _errorEstado != null
                       ? _buildErrorEstado(primaryColor)
                       : Column(
@@ -318,6 +442,8 @@ class _MarcacionesScreenState extends State<MarcacionesScreen> {
                                       fechaLarga: fechaLarga,
                                       primaryColor: primaryColor,
                                       isDark: isDark,
+                                      siguiente: siguiente,
+                                      diaCompleto: diaCompleto,
                                     ),
                                     const SizedBox(height: AppSpacing.lg),
                                     Text(
@@ -353,14 +479,22 @@ class _MarcacionesScreenState extends State<MarcacionesScreen> {
   Widget _buildBloqueoIntegridad(Color primaryColor, bool isDark) {
     return Center(
       child: Padding(
+        key: const Key('marcaciones_bloqueo_integridad'),
         padding: const EdgeInsets.all(AppSpacing.xl),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            const Icon(
-              Icons.security,
-              size: 56,
-              color: AppColors.error,
+            Container(
+              padding: const EdgeInsets.all(AppSpacing.md),
+              decoration: BoxDecoration(
+                color: AppColors.error.withValues(alpha: isDark ? 0.18 : 0.10),
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(
+                Icons.security,
+                size: 48,
+                color: AppColors.error,
+              ),
             ),
             const SizedBox(height: AppSpacing.md),
             Text(
@@ -389,11 +523,13 @@ class _MarcacionesScreenState extends State<MarcacionesScreen> {
               ),
             ),
             const SizedBox(height: AppSpacing.lg),
-            OutlinedButton.icon(
+            AppButton(
+              key: const Key('marcaciones_bloqueo_volver'),
+              label: 'Volver',
+              icon: Icons.arrow_back,
+              variant: AppButtonVariant.secondary,
+              expand: false,
               onPressed: () => Navigator.pop(context),
-              icon: const Icon(Icons.arrow_back),
-              label: const Text('Volver'),
-              style: OutlinedButton.styleFrom(foregroundColor: primaryColor),
             ),
           ],
         ),
@@ -406,7 +542,9 @@ class _MarcacionesScreenState extends State<MarcacionesScreen> {
       child: Padding(
         padding: const EdgeInsets.all(AppSpacing.lg),
         child: AppErrorBanner(
-          message: 'No se pudo cargar el estado del día\n${_errorEstado ?? ''}',
+          key: const Key('marcaciones_error_estado'),
+          message: _errorEstado ??
+              'No se pudo cargar el estado del día. Inténtalo de nuevo.',
           onRetry: _cargarEstadoActual,
         ),
       ),
@@ -418,6 +556,8 @@ class _MarcacionesScreenState extends State<MarcacionesScreen> {
     required String fechaLarga,
     required Color primaryColor,
     required bool isDark,
+    required _TipoMarcacion? siguiente,
+    required bool diaCompleto,
   }) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -463,23 +603,45 @@ class _MarcacionesScreenState extends State<MarcacionesScreen> {
             ),
           ),
         ),
+        if (diaCompleto || siguiente != null) ...[
+          const SizedBox(height: AppSpacing.sm),
+          Text(
+            diaCompleto
+                ? 'Todas las marcaciones del día están registradas.'
+                : 'Siguiente: ${siguiente!.nombre}',
+            key: const Key('marcaciones_siguiente_hint'),
+            style: TextStyle(
+              fontFamily: AppTypography.fontBody,
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+              color: diaCompleto
+                  ? AppColors.success
+                  : (isDark
+                      ? AppColors.textSecondaryDark
+                      : AppColors.textSecondaryLight),
+            ),
+          ),
+        ],
       ],
     );
   }
 
   Widget _buildTimeline(Color primaryColor, bool isDark) {
     return AppCard(
+      key: const Key('marcaciones_timeline'),
       child: Column(
         children: List.generate(_tiposMarcacion.length, (index) {
           final tipo = _tiposMarcacion[index];
           final completada = _esMarcacionCompletada(tipo.id);
           final esActual = _siguienteMarcacion?.id == tipo.id;
           final esUltimo = index == _tiposMarcacion.length - 1;
+          final bloqueada = !completada && !esActual;
 
           return _buildTimelineItem(
             tipo: tipo,
             completada: completada,
             esActual: esActual,
+            bloqueada: bloqueada,
             esUltimo: esUltimo,
             primaryColor: primaryColor,
             isDark: isDark,
@@ -493,15 +655,35 @@ class _MarcacionesScreenState extends State<MarcacionesScreen> {
     required _TipoMarcacion tipo,
     required bool completada,
     required bool esActual,
+    required bool bloqueada,
     required bool esUltimo,
     required Color primaryColor,
     required bool isDark,
   }) {
     final hora = _horasMarcadas[tipo.id];
-    final circleColor = completada ? AppColors.success : AppColors.neutral;
+    final Color circleColor;
+    if (completada) {
+      circleColor = AppColors.success;
+    } else if (esActual) {
+      circleColor = primaryColor;
+    } else {
+      circleColor = AppColors.neutral;
+    }
+
     final lineColor = completada
         ? AppColors.success.withValues(alpha: 0.55)
         : (isDark ? AppColors.borderDark : AppColors.borderLight);
+
+    final String estadoLabel;
+    if (completada) {
+      estadoLabel = 'OK';
+    } else if (esActual) {
+      estadoLabel = 'Siguiente';
+    } else if (bloqueada) {
+      estadoLabel = 'Bloqueada';
+    } else {
+      estadoLabel = 'Pendiente';
+    }
 
     return IntrinsicHeight(
       child: Row(
@@ -522,7 +704,11 @@ class _MarcacionesScreenState extends State<MarcacionesScreen> {
                         : null,
                   ),
                   child: Icon(
-                    completada ? Icons.check : Icons.schedule,
+                    completada
+                        ? Icons.check
+                        : esActual
+                            ? Icons.play_arrow_rounded
+                            : Icons.schedule,
                     size: 14,
                     color: Colors.white,
                   ),
@@ -556,9 +742,13 @@ class _MarcacionesScreenState extends State<MarcacionesScreen> {
                             fontWeight: FontWeight.w600,
                             color: completada
                                 ? AppColors.success
-                                : (isDark
-                                    ? AppColors.textSecondaryDark
-                                    : AppColors.textSecondaryLight),
+                                : esActual
+                                    ? (isDark
+                                        ? AppColors.textPrimaryDark
+                                        : AppColors.textPrimaryLight)
+                                    : (isDark
+                                        ? AppColors.textSecondaryDark
+                                        : AppColors.textSecondaryLight),
                           ),
                         ),
                         const SizedBox(height: 4),
@@ -581,8 +771,22 @@ class _MarcacionesScreenState extends State<MarcacionesScreen> {
                     ),
                   ),
                   AppStatusTag(
-                    label: completada ? 'OK' : 'Pendiente',
-                    estado: completada ? 'A' : 'P',
+                    label: estadoLabel,
+                    estado: completada
+                        ? 'A'
+                        : esActual
+                            ? 'P'
+                            : null,
+                    foreground: (!completada && !esActual)
+                        ? (isDark
+                            ? AppColors.textSecondaryDark
+                            : AppColors.textSecondaryLight)
+                        : null,
+                    background: (!completada && !esActual)
+                        ? (isDark
+                            ? AppColors.surfaceMutedDark
+                            : AppColors.surfaceMutedLight)
+                        : null,
                   ),
                 ],
               ),
@@ -593,34 +797,79 @@ class _MarcacionesScreenState extends State<MarcacionesScreen> {
     );
   }
 
+  (String, IconData, Color) _ubicacionPresentacion(Color primaryColor) {
+    switch (_ubicacionEstado) {
+      case _UbicacionUiEstado.permisoConcedido:
+        return (
+          'Permiso de ubicación concedido. La posición se obtendrá al marcar.',
+          Icons.location_on_outlined,
+          primaryColor,
+        );
+      case _UbicacionUiEstado.obteniendo:
+        return (
+          'Obteniendo ubicación...',
+          Icons.my_location,
+          primaryColor,
+        );
+      case _UbicacionUiEstado.obtenida:
+        return (
+          'Ubicación obtenida correctamente.',
+          Icons.location_on_rounded,
+          primaryColor,
+        );
+      case _UbicacionUiEstado.gpsDesactivado:
+        return (
+          'GPS desactivado. Actívalo para registrar tu marcación.',
+          Icons.location_off_rounded,
+          AppColors.warning,
+        );
+      case _UbicacionUiEstado.permisoDenegado:
+        return (
+          'Permiso de ubicación no concedido. Se solicitará al marcar.',
+          Icons.location_disabled_rounded,
+          AppColors.neutral,
+        );
+      case _UbicacionUiEstado.rechazadaSeguridad:
+        return (
+          'Ubicación rechazada por validación de seguridad.',
+          Icons.gpp_bad_outlined,
+          AppColors.error,
+        );
+      case _UbicacionUiEstado.noDisponible:
+        return (
+          'Ubicación no disponible en este momento.',
+          Icons.location_off_outlined,
+          AppColors.neutral,
+        );
+      case _UbicacionUiEstado.desconocido:
+        return (
+          'Se verificará la ubicación al marcar.',
+          Icons.location_searching,
+          AppColors.neutral,
+        );
+    }
+  }
+
   Widget _buildUbicacionBox(Color primaryColor, bool isDark) {
+    final (texto, icono, color) = _ubicacionPresentacion(primaryColor);
     return AppCard(
-      color: primaryColor.withValues(alpha: isDark ? 0.16 : 0.08),
-      borderColor: primaryColor.withValues(alpha: 0.25),
+      key: const Key('marcaciones_ubicacion'),
+      color: color.withValues(alpha: isDark ? 0.16 : 0.08),
+      borderColor: color.withValues(alpha: 0.25),
       elevation: 0,
       child: Row(
         children: [
-          Icon(
-            Icons.location_on_rounded,
-            color: _ubicacionLista ? primaryColor : AppColors.neutral,
-            size: 22,
-          ),
+          Icon(icono, color: color, size: 22),
           const SizedBox(width: 10),
           Expanded(
             child: Text(
-              _ubicacionLista
-                  ? 'Ubicación obtenida por GPS'
-                  : 'Se solicitará permiso de ubicación al marcar',
+              texto,
               style: TextStyle(
                 fontFamily: AppTypography.fontBody,
                 fontSize: 14,
-                color: _ubicacionLista
-                    ? (isDark
-                        ? AppColors.textPrimaryDark
-                        : AppColors.textPrimaryLight)
-                    : (isDark
-                        ? AppColors.textSecondaryDark
-                        : AppColors.textSecondaryLight),
+                color: isDark
+                    ? AppColors.textPrimaryDark
+                    : AppColors.textPrimaryLight,
               ),
             ),
           ),
@@ -638,91 +887,104 @@ class _MarcacionesScreenState extends State<MarcacionesScreen> {
     final label = diaCompleto ? 'Jornada completada' : siguiente!.accion;
     final ctaEnabled = !diaCompleto && !_isMarcando;
 
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(
-        AppSpacing.screenHorizontal,
-        AppSpacing.sm,
-        AppSpacing.screenHorizontal,
-        AppSpacing.lg,
-      ),
-      decoration: BoxDecoration(
-        color: Theme.of(context).scaffoldBackgroundColor,
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: isDark ? 0.25 : 0.08),
-            blurRadius: 12,
-            offset: const Offset(0, -4),
+    return Material(
+      color: Theme.of(context).scaffoldBackgroundColor,
+      elevation: 0,
+      child: SafeArea(
+        top: false,
+        child: Container(
+          key: const Key('marcaciones_cta_safe_area'),
+          width: double.infinity,
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.screenHorizontal,
+            AppSpacing.sm,
+            AppSpacing.screenHorizontal,
+            AppSpacing.md,
           ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            'Acción disponible',
-            style: TextStyle(
-              fontFamily: AppTypography.fontDisplay,
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-              color: isDark
-                  ? AppColors.textSecondaryDark
-                  : AppColors.textSecondaryLight,
-              letterSpacing: 0.3,
-            ),
+          decoration: BoxDecoration(
+            color: Theme.of(context).scaffoldBackgroundColor,
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: isDark ? 0.25 : 0.08),
+                blurRadius: 12,
+                offset: const Offset(0, -4),
+              ),
+            ],
           ),
-          const SizedBox(height: 10),
-          DecoratedBox(
-            decoration: BoxDecoration(
-              color: diaCompleto ? AppColors.neutral : primaryColor,
-              borderRadius: AppRadius.lgAll,
-            ),
-            child: Material(
-              color: Colors.transparent,
-              child: InkWell(
-                onTap: ctaEnabled
-                    ? () => _ejecutarMarcacion(siguiente!)
-                    : null,
-                borderRadius: AppRadius.lgAll,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 18),
-                  child: _isMarcando
-                      ? const Center(
-                          child: SizedBox(
-                            height: 24,
-                            width: 24,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 3,
-                              color: Colors.white,
-                            ),
-                          ),
-                        )
-                      : Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(
-                              diaCompleto
-                                  ? Icons.check_circle_outline
-                                  : Icons.touch_app_rounded,
-                              color: Colors.white,
-                            ),
-                            const SizedBox(width: 10),
-                            Text(
-                              label,
-                              style: const TextStyle(
-                                fontFamily: AppTypography.fontDisplay,
-                                color: Colors.white,
-                                fontSize: 16,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ],
-                        ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                diaCompleto ? 'Estado de la jornada' : 'Acción disponible',
+                style: TextStyle(
+                  fontFamily: AppTypography.fontDisplay,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: isDark
+                      ? AppColors.textSecondaryDark
+                      : AppColors.textSecondaryLight,
+                  letterSpacing: 0.3,
                 ),
               ),
-            ),
+              const SizedBox(height: 10),
+              // Variante STN compatible: CTA sólido destacado (sin gradiente).
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  color: diaCompleto ? AppColors.neutral : primaryColor,
+                  borderRadius: AppRadius.lgAll,
+                ),
+                child: Material(
+                  color: Colors.transparent,
+                  child: InkWell(
+                    key: const Key('marcaciones_cta'),
+                    onTap: ctaEnabled
+                        ? () => _ejecutarMarcacion(siguiente!)
+                        : null,
+                    borderRadius: AppRadius.lgAll,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 18),
+                      child: _isMarcando
+                          ? const Center(
+                              child: SizedBox(
+                                height: 24,
+                                width: 24,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 3,
+                                  color: Colors.white,
+                                ),
+                              ),
+                            )
+                          : Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Icon(
+                                  diaCompleto
+                                      ? Icons.check_circle_outline
+                                      : Icons.touch_app_rounded,
+                                  color: Colors.white,
+                                ),
+                                const SizedBox(width: 10),
+                                Flexible(
+                                  child: Text(
+                                    label,
+                                    textAlign: TextAlign.center,
+                                    style: const TextStyle(
+                                      fontFamily: AppTypography.fontDisplay,
+                                      color: Colors.white,
+                                      fontSize: 16,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }
