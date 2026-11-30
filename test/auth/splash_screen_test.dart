@@ -37,7 +37,7 @@ class _FakeAuthService extends AuthService {
   int autoLoginCount = 0;
 
   @override
-  Future<AutoLoginOutcome> autoLogin() async {
+  Future<AutoLoginOutcome> autoLogin({bool Function()? stillCurrent}) async {
     autoLoginCount++;
     if (delayedOutcome != null) {
       return delayedOutcome!.future;

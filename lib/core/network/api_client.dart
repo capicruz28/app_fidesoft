@@ -14,7 +14,10 @@ class ApiClient {
   static String get baseUrl => AppConfig().baseUrl;
   static http.Client _client = http.Client();
 
-  static Completer<void>? _refreshCompleter;
+  static Completer<String>? _refreshCompleter;
+
+  /// Access token que originó el refresh en vuelo (aislamiento A/B).
+  static String? _refreshOwnerAccessToken;
 
   /// Path de refresh: nunca se enruta por [_send] (evita bucles).
   static const refreshPath = '/auth/refresh/';
@@ -27,6 +30,7 @@ class ApiClient {
   @visibleForTesting
   static void debugReset({http.Client? client}) {
     _refreshCompleter = null;
+    _refreshOwnerAccessToken = null;
     _client = client ?? http.Client();
   }
 
@@ -96,15 +100,16 @@ class ApiClient {
       return response;
     }
 
-    await _refreshAccessTokenOrThrow();
+    // Refresh ligado al access que falló; el reintento usa SOLO el access
+    // devuelto por ese refresh (no el token actual de otra sesión).
+    final newAccessToken = await _refreshAccessTokenOrThrow(
+      failedAccessToken: accessToken,
+    );
 
     final refreshedHeaders = <String, String>{
       if (headers != null) ...headers,
+      'Authorization': 'Bearer $newAccessToken',
     };
-    final newAccessToken = await TokenStorage.getAccessToken();
-    if (newAccessToken != null && newAccessToken.isNotEmpty) {
-      refreshedHeaders['Authorization'] = 'Bearer $newAccessToken';
-    }
 
     try {
       return await _dispatch(method, uri, refreshedHeaders, body);
@@ -131,46 +136,74 @@ class ApiClient {
     throw UnsupportedError('HTTP method not supported: $method');
   }
 
-  static Future<void> _refreshAccessTokenOrThrow() {
+  /// Devuelve el nuevo access token. Single-flight solo entre callers con el
+  /// mismo [failedAccessToken] (misma sesión).
+  static Future<String> _refreshAccessTokenOrThrow({
+    required String? failedAccessToken,
+  }) async {
     if (_refreshCompleter != null) {
-      return _awaitRefreshResult(_refreshCompleter!.future);
+      if (_refreshOwnerAccessToken == failedAccessToken) {
+        return _refreshCompleter!.future;
+      }
+      // Refresh de otra sesión: esperar a que termine y lanzar el propio.
+      try {
+        await _refreshCompleter!.future;
+      } catch (_) {}
+      return _refreshAccessTokenOrThrow(failedAccessToken: failedAccessToken);
     }
 
-    final completer = Completer<void>();
+    final completer = Completer<String>();
     _refreshCompleter = completer;
+    _refreshOwnerAccessToken = failedAccessToken;
 
-    // Todos los callers (incluido el primero) esperan el mismo Future,
-    // evitando completeError sin listener (falla en tests / Zone).
+    // Todos los callers de la misma sesión esperan el mismo Future.
     () async {
       try {
-        await _performRefresh();
-        if (!completer.isCompleted) completer.complete();
+        final access = await _performRefresh(
+          failedAccessToken: failedAccessToken,
+        );
+        if (!completer.isCompleted) completer.complete(access);
       } catch (e, st) {
         if (!completer.isCompleted) completer.completeError(e, st);
       } finally {
         if (identical(_refreshCompleter, completer)) {
           _refreshCompleter = null;
+          _refreshOwnerAccessToken = null;
         }
       }
     }();
 
-    return _awaitRefreshResult(completer.future);
+    return completer.future;
   }
 
-  static Future<void> _awaitRefreshResult(Future<void> refreshFuture) async {
-    await refreshFuture;
-    final token = await TokenStorage.getAccessToken();
-    if (token == null || token.isEmpty) {
-      throw AuthException.sessionExpired();
+  static Future<String> _performRefresh({
+    required String? failedAccessToken,
+  }) async {
+    // Si otra sesión ya reemplazó el access, no usar su refresh ni reintentar.
+    if (!await _accessStillOwnedBy(failedAccessToken)) {
+      throw AuthException.application(
+        'Refresh descartado (sesión cambiada)',
+      );
     }
-  }
 
-  static Future<void> _performRefresh() async {
     final refreshToken = await TokenStorage.getRefreshToken();
     if (refreshToken == null || refreshToken.isEmpty) {
-      await TokenStorage.clearAllTokens();
+      await _clearTokensIfStillSameSession(
+        failedAccessToken: failedAccessToken,
+        usedRefreshToken: null,
+      );
       throw AuthException.sessionExpired(
         cause: 'missing_refresh_token',
+      );
+    }
+
+    // Cierra la ventana TOCTOU access→refresh: no POST con refresh de otra sesión.
+    if (!await _storageStillOwnsSession(
+      failedAccessToken: failedAccessToken,
+      usedRefreshToken: refreshToken,
+    )) {
+      throw AuthException.application(
+        'Refresh descartado (sesión cambiada)',
       );
     }
 
@@ -205,9 +238,20 @@ class ApiClient {
         );
       }
 
+      // No sobrescribir tokens de otra sesión (logout A → login B).
+      if (!await _storageStillOwnsSession(
+        failedAccessToken: failedAccessToken,
+        usedRefreshToken: refreshToken,
+      )) {
+        throw AuthException.application(
+          'Refresh descartado (sesión cambiada)',
+          statusCode: 200,
+        );
+      }
+
       await TokenStorage.setAccessToken(accessToken);
       await TokenStorage.setRefreshToken(newRefreshToken);
-      return;
+      return accessToken;
     }
 
     final failure = classifyRefreshHttpStatus(
@@ -215,11 +259,60 @@ class ApiClient {
       bodyDetail: _tryReadDetail(response.body),
     );
 
-    // Solo autenticación (401 → sessionExpired) limpia tokens.
+    // Solo autenticación (401 → sessionExpired) limpia tokens de ESTA sesión.
     if (failure.isSessionExpired) {
-      await TokenStorage.clearAllTokens();
+      await _clearTokensIfStillSameSession(
+        failedAccessToken: failedAccessToken,
+        usedRefreshToken: refreshToken,
+      );
     }
     throw failure;
+  }
+
+  /// True si el access en almacén sigue siendo el que originó el 401.
+  static Future<bool> _accessStillOwnedBy(String? failedAccessToken) async {
+    if (failedAccessToken == null || failedAccessToken.isEmpty) {
+      return true;
+    }
+    final current = await TokenStorage.getAccessToken();
+    return current == failedAccessToken;
+  }
+
+  static Future<bool> _storageStillOwnsSession({
+    required String? failedAccessToken,
+    required String usedRefreshToken,
+  }) async {
+    final currentRefresh = await TokenStorage.getRefreshToken();
+    if (currentRefresh != usedRefreshToken) return false;
+    return _accessStillOwnedBy(failedAccessToken);
+  }
+
+  /// Limpia tokens solo si el almacén sigue perteneciendo a la sesión que
+  /// inició el refresh.
+  static Future<void> _clearTokensIfStillSameSession({
+    required String? failedAccessToken,
+    required String? usedRefreshToken,
+  }) async {
+    final currentRefresh = await TokenStorage.getRefreshToken();
+    final currentAccess = await TokenStorage.getAccessToken();
+
+    if (usedRefreshToken != null &&
+        currentRefresh != null &&
+        currentRefresh.isNotEmpty &&
+        currentRefresh != usedRefreshToken) {
+      // Otra sesión ya escribió un refresh distinto: no tocar.
+      return;
+    }
+
+    if (failedAccessToken != null &&
+        currentAccess != null &&
+        currentAccess.isNotEmpty &&
+        currentAccess != failedAccessToken) {
+      // Access ya no es el que falló (posible login B); no limpiar.
+      return;
+    }
+
+    await TokenStorage.clearAllTokens();
   }
 
   static Map<String, dynamic>? _tryDecodeMap(String body) {

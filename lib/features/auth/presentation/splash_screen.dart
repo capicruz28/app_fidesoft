@@ -10,6 +10,7 @@ import '../../../core/widgets/app_button.dart';
 import '../../../core/widgets/app_error_banner.dart';
 import '../../../core/widgets/app_loading.dart';
 import '../../../data/services/auth_service.dart';
+import '../../../core/auth/session_coordinator.dart';
 import '../../../core/config/app_config.dart';
 import '../../../core/providers/user_provider.dart';
 import '../../../core/services/notification_service.dart';
@@ -81,6 +82,8 @@ class _SplashScreenState extends State<SplashScreen> {
             email: userEmail,
             permisoRemoto: prefs.getBool('permiso_remoto'),
           );
+
+          SessionCoordinator.instance.markValidatedNow();
 
           final codigoTrabajador = userModel.strDato1;
           if (codigoTrabajador.isNotEmpty) {

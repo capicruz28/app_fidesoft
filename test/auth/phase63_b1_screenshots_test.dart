@@ -18,7 +18,7 @@ import 'package:app_fidesoft/features/auth/presentation/splash_screen.dart';
 
 class _HoldAuthService extends AuthService {
   @override
-  Future<AutoLoginOutcome> autoLogin() =>
+  Future<AutoLoginOutcome> autoLogin({bool Function()? stillCurrent}) =>
       Completer<AutoLoginOutcome>().future;
 
   @override

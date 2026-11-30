@@ -215,4 +215,203 @@ void main() {
       expect(await TokenStorage.getRefreshToken(), 'old-refresh');
     });
   });
+
+  group('ApiClient refresh aislamiento A/B', () {
+    test('logout A mientras refresh pendiente no deja tokens de A', () async {
+      final refreshGate = Completer<void>();
+      ApiClient.debugSetHttpClient(
+        MockClient((request) async {
+          if (request.url.path.endsWith('/auth/refresh/')) {
+            await refreshGate.future;
+            return http.Response(
+              jsonEncode({
+                'access_token': 'a-new-access',
+                'refresh_token': 'a-new-refresh',
+              }),
+              200,
+            );
+          }
+          return http.Response('unauthorized', 401);
+        }),
+      );
+
+      final pending = ApiClient.get('/resource-a');
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+
+      // Logout A: limpia tokens antes de que termine el refresh.
+      await TokenStorage.clearAllTokens();
+      refreshGate.complete();
+
+      await expectLater(pending, throwsA(isA<AuthException>()));
+      expect(await TokenStorage.getAccessToken(), isNull);
+      expect(await TokenStorage.getRefreshToken(), isNull);
+    });
+
+    test('login B durante refresh A: tokens B intactos y sin retry con B',
+        () async {
+      final refreshGate = Completer<void>();
+      final retriedWith = <String?>[];
+      final refreshBodies = <String>[];
+      ApiClient.debugSetHttpClient(
+        MockClient((request) async {
+          if (request.url.path.endsWith('/auth/refresh/')) {
+            refreshBodies.add(request.body);
+            await refreshGate.future;
+            return http.Response(
+              jsonEncode({
+                'access_token': 'a-refreshed-access',
+                'refresh_token': 'a-refreshed-refresh',
+              }),
+              200,
+            );
+          }
+          final auth = request.headers['Authorization'];
+          if (request.url.path.endsWith('/resource-a')) {
+            if (auth == 'Bearer access-a') {
+              return http.Response('unauthorized', 401);
+            }
+            retriedWith.add(auth);
+            return http.Response('{"ok":"should-not-use-b"}', 200);
+          }
+          return http.Response('not found', 404);
+        }),
+      );
+
+      TokenStorage.debugUseMemoryStore({
+        'access_token': 'access-a',
+        'refresh_token': 'refresh-a',
+      });
+
+      final pendingA = ApiClient.get('/resource-a');
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+
+      // Login B mientras refresh de A está pendiente.
+      await TokenStorage.setAccessToken('access-b');
+      await TokenStorage.setRefreshToken('refresh-b');
+
+      refreshGate.complete();
+      await expectLater(pendingA, throwsA(isA<AuthException>()));
+
+      expect(await TokenStorage.getAccessToken(), 'access-b');
+      expect(await TokenStorage.getRefreshToken(), 'refresh-b');
+      // No debe reintentar la petición de A con Bearer access-b.
+      expect(retriedWith, isEmpty);
+      // El refresh en vuelo usó el refresh de A, no el de B.
+      expect(refreshBodies, ['{"refresh_token":"refresh-a"}']);
+    });
+
+    test('login B antes de iniciar refresh A: no usa refresh de B', () async {
+      final refreshBodies = <String>[];
+      final retriedWith = <String?>[];
+      ApiClient.debugSetHttpClient(
+        MockClient((request) async {
+          if (request.url.path.endsWith('/auth/refresh/')) {
+            refreshBodies.add(request.body);
+            return http.Response(
+              jsonEncode({
+                'access_token': 'should-not-apply',
+                'refresh_token': 'should-not-apply',
+              }),
+              200,
+            );
+          }
+          final auth = request.headers['Authorization'];
+          if (request.url.path.endsWith('/resource-a')) {
+            if (auth == 'Bearer access-a') {
+              // Simula login B en la ventana entre el 401 y el refresh.
+              await TokenStorage.setAccessToken('access-b');
+              await TokenStorage.setRefreshToken('refresh-b');
+              return http.Response('unauthorized', 401);
+            }
+            retriedWith.add(auth);
+            return http.Response('{"ok":true}', 200);
+          }
+          return http.Response('not found', 404);
+        }),
+      );
+
+      TokenStorage.debugUseMemoryStore({
+        'access_token': 'access-a',
+        'refresh_token': 'refresh-a',
+      });
+
+      await expectLater(
+        ApiClient.get('/resource-a'),
+        throwsA(isA<AuthException>()),
+      );
+      expect(await TokenStorage.getAccessToken(), 'access-b');
+      expect(await TokenStorage.getRefreshToken(), 'refresh-b');
+      expect(refreshBodies, isEmpty);
+      expect(retriedWith, isEmpty);
+    });
+
+    test('refresh 401 de A no borra tokens de B', () async {
+      final refreshGate = Completer<void>();
+      ApiClient.debugSetHttpClient(
+        MockClient((request) async {
+          if (request.url.path.endsWith('/auth/refresh/')) {
+            await refreshGate.future;
+            return http.Response('{"detail":"invalid"}', 401);
+          }
+          return http.Response('unauthorized', 401);
+        }),
+      );
+
+      TokenStorage.debugUseMemoryStore({
+        'access_token': 'access-a',
+        'refresh_token': 'refresh-a',
+      });
+
+      final pendingA = ApiClient.get('/resource-a');
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+
+      await TokenStorage.setAccessToken('access-b');
+      await TokenStorage.setRefreshToken('refresh-b');
+      refreshGate.complete();
+
+      await expectLater(
+        pendingA,
+        throwsA(
+          isA<AuthException>().having((e) => e.isSessionExpired, 'exp', true),
+        ),
+      );
+      expect(await TokenStorage.getAccessToken(), 'access-b');
+      expect(await TokenStorage.getRefreshToken(), 'refresh-b');
+    });
+
+    test('respuesta tardía refresh A no sobrescribe tokens B', () async {
+      final refreshGate = Completer<void>();
+      ApiClient.debugSetHttpClient(
+        MockClient((request) async {
+          if (request.url.path.endsWith('/auth/refresh/')) {
+            await refreshGate.future;
+            return http.Response(
+              jsonEncode({
+                'access_token': 'a-late-access',
+                'refresh_token': 'a-late-refresh',
+              }),
+              200,
+            );
+          }
+          return http.Response('unauthorized', 401);
+        }),
+      );
+
+      TokenStorage.debugUseMemoryStore({
+        'access_token': 'access-a',
+        'refresh_token': 'refresh-a',
+      });
+
+      final pendingA = ApiClient.get('/resource-a');
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      await TokenStorage.setAccessToken('access-b');
+      await TokenStorage.setRefreshToken('refresh-b');
+      refreshGate.complete();
+
+      await expectLater(pendingA, throwsA(isA<AuthException>()));
+      expect(await TokenStorage.getAccessToken(), 'access-b');
+      expect(await TokenStorage.getRefreshToken(), 'refresh-b');
+      expect(await TokenStorage.getAccessToken(), isNot('a-late-access'));
+    });
+  });
 }

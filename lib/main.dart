@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:provider/provider.dart';
 
+import 'core/auth/session_coordinator.dart';
+import 'core/auth/session_lifecycle_binder.dart';
 import 'core/bootstrap/app_bootstrap.dart';
 import 'core/theme/app_theme.dart';
 import 'core/theme/theme_provider.dart';
@@ -44,6 +46,13 @@ void main() {
   // Caché de actividad se limpia en logout centralizado.
   ActivityFeedLoader.ensureCleanupRegistration();
 
+  // Revalidación al resume + invalidación de generación en cleanup.
+  SessionCoordinator.installAppInstance(
+    SessionCoordinator(
+      onNavigateToLogin: sessionCoordinatorNavigateToLogin,
+    ),
+  );
+
   // Tema por defecto (claro). La preferencia guardada se aplica en background.
   final themeProvider = ThemeProvider();
 
@@ -68,7 +77,8 @@ class FidesoftApp extends StatelessWidget {
   Widget build(BuildContext context) {
     final themeProvider = Provider.of<ThemeProvider>(context);
 
-    return MaterialApp(
+    return SessionLifecycleBinder(
+      child: MaterialApp(
       navigatorKey: navigatorKey, // Para navegación desde notificaciones
       title: 'FIDESOFT HR',
       debugShowCheckedModeBanner: false,
@@ -145,6 +155,7 @@ class FidesoftApp extends StatelessWidget {
         '/trabajadores/lista': (context) => const ListaTrabajadoresScreen(),
         '/trabajadores/cumpleanos': (context) => const ListaCumpleanosScreen(),
       },
+      ),
     );
   }
 }

@@ -254,7 +254,15 @@ class AuthService {
   /// - Red/5xx/aplicación → [AutoLoginStatus.temporarilyUnavailable], tokens intactos.
   /// - Auth rechazada → [AutoLoginStatus.sessionExpired], tokens limpiados.
   /// - Sin token → [AutoLoginStatus.noCredentials].
-  Future<AutoLoginOutcome> autoLogin() async {
+  ///
+  /// [stillCurrent]: si se provee y retorna false **antes** de escribir prefs
+  /// o limpiar tokens, se descarta el resultado (protección T2.4 contra
+  /// respuestas tardías tras logout / cambio de usuario).
+  Future<AutoLoginOutcome> autoLogin({
+    bool Function()? stillCurrent,
+  }) async {
+    bool current() => stillCurrent == null || stillCurrent();
+
     try {
       final token = await getAccessToken();
       if (token == null || token.isEmpty) {
@@ -266,10 +274,26 @@ class AuthService {
         headers: const {'Content-Type': 'application/json'},
       );
 
+      if (!current()) {
+        return AutoLoginOutcome.temporarilyUnavailable(
+          AuthException.application(
+            'Revalidación descartada (sesión cambiada)',
+          ),
+        );
+      }
+
       if (response.statusCode == 200) {
         try {
           final decoded = json.decode(response.body) as Map<String, dynamic>;
           final userData = UserData.fromJson(decoded);
+
+          if (!current()) {
+            return AutoLoginOutcome.temporarilyUnavailable(
+              AuthException.application(
+                'Revalidación descartada (sesión cambiada)',
+              ),
+            );
+          }
 
           final prefs = await SharedPreferences.getInstance();
           final permisoRemoto = parsePermisoRemotoFromJson(decoded);
@@ -281,6 +305,16 @@ class AuthService {
             await prefs.setString('user_email', userData.correo!);
           }
           await prefs.setBool('permiso_remoto', permisoRemoto);
+
+          if (!current()) {
+            // Escrituras ya ocurrieron en carrera extrema; el caller no debe
+            // aplicar UserProvider. La generación nueva debe re-sincronizar.
+            return AutoLoginOutcome.temporarilyUnavailable(
+              AuthException.application(
+                'Revalidación descartada (sesión cambiada)',
+              ),
+            );
+          }
 
           return AutoLoginOutcome.success(
             UserModel(
@@ -307,6 +341,13 @@ class AuthService {
       }
 
       if (response.statusCode == 401) {
+        if (!current()) {
+          return AutoLoginOutcome.temporarilyUnavailable(
+            AuthException.application(
+              'Revalidación descartada (sesión cambiada)',
+            ),
+          );
+        }
         // Tras refresh de ApiClient sigue 401 → sesión no usable.
         await TokenStorage.clearAllTokens();
         return AutoLoginOutcome.sessionExpired(

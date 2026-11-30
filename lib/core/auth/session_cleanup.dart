@@ -35,6 +35,9 @@ abstract final class SessionCleanup {
   static Future<void>? _inFlight;
   static final List<SessionCacheClearer> _cacheClearers = <SessionCacheClearer>[];
 
+  /// Hook T2.4: invalidar generación de sesión antes de limpiar (logout/expiración).
+  static void Function()? onBeforeClear;
+
   /// Preferencias de usuario que deben eliminarse en cualquier cierre.
   @visibleForTesting
   static const userPrefKeys = <String>[
@@ -106,6 +109,10 @@ abstract final class SessionCleanup {
     UserProvider? userProvider,
     AuthService? authService,
   }) async {
+    try {
+      onBeforeClear?.call();
+    } catch (_) {}
+
     final auth = authService ?? AuthService();
 
     // 1) Logout remoto + tokens (best-effort; no aborta el resto).

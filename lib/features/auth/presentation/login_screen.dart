@@ -12,6 +12,7 @@ import '../../../core/widgets/app_card.dart';
 import '../../../core/widgets/app_loading.dart';
 import '../../../core/widgets/app_text_field.dart';
 import '../../../core/auth/auth_failure.dart';
+import '../../../core/auth/session_coordinator.dart';
 import '../../../data/services/auth_service.dart';
 import '../../../core/providers/user_provider.dart';
 import '../../../core/services/notification_service.dart';
@@ -137,6 +138,10 @@ class _LoginScreenState extends State<LoginScreen> {
           email: userEmail,
           permisoRemoto: prefs.getBool('permiso_remoto'),
         );
+
+        // T2.4: nueva identidad — invalidar revalidaciones previas y marcar OK.
+        SessionCoordinator.instance.bumpGeneration();
+        SessionCoordinator.instance.markValidatedNow();
 
         // 2. Registrar token FCM después del login exitoso
         final codigoTrabajador = userModel.strDato1;
