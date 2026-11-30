@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../../core/auth/auth_failure.dart' as auth;
 import '../../../core/providers/user_provider.dart';
 import '../../../data/services/auth_service.dart';
 
@@ -25,5 +26,5 @@ Future<void> handleDocumentSessionExpired(BuildContext context) async {
   Navigator.pushNamedAndRemoveUntil(context, '/login', (route) => false);
 }
 
-bool isSessionExpiredError(Object error) =>
-    error.toString().contains('SESSION_EXPIRED');
+/// Detección tipada de sesión expirada (con fallback legacy por texto).
+bool isSessionExpiredError(Object error) => auth.isSessionExpiredError(error);

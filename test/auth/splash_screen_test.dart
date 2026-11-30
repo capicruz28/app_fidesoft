@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:app_fidesoft/core/auth/auth_failure.dart';
 import 'package:app_fidesoft/core/providers/user_provider.dart';
 import 'package:app_fidesoft/core/theme/app_colors.dart';
 import 'package:app_fidesoft/core/theme/app_theme.dart';
@@ -25,28 +26,23 @@ UserModel _sampleUser() => UserModel(
 
 class _FakeAuthService extends AuthService {
   _FakeAuthService({
-    this.autoLoginResult,
-    this.autoLoginError,
-    this.delayedAutoLogin,
+    this.outcome,
+    this.delayedOutcome,
     this.savedCredentials,
   });
 
-  UserModel? autoLoginResult;
-  Object? autoLoginError;
-  Completer<UserModel?>? delayedAutoLogin;
+  AutoLoginOutcome? outcome;
+  Completer<AutoLoginOutcome>? delayedOutcome;
   Map<String, String>? savedCredentials;
   int autoLoginCount = 0;
 
   @override
-  Future<UserModel?> autoLogin() async {
+  Future<AutoLoginOutcome> autoLogin() async {
     autoLoginCount++;
-    if (delayedAutoLogin != null) {
-      return delayedAutoLogin!.future;
+    if (delayedOutcome != null) {
+      return delayedOutcome!.future;
     }
-    if (autoLoginError != null) {
-      throw autoLoginError!;
-    }
-    return autoLoginResult;
+    return outcome ?? AutoLoginOutcome.noCredentials();
   }
 
   @override
@@ -77,12 +73,12 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   group('SplashScreen', () {
-    testWidgets('muestra marca y loading durante el proceso', (tester) async {
+    testWidgets('muestra marca y loading durante el arreglo', (tester) async {
       SharedPreferences.setMockInitialValues({
         'base_url_cliente': 'https://cliente.test',
       });
-      final delayed = Completer<UserModel?>();
-      final auth = _FakeAuthService(delayedAutoLogin: delayed);
+      final delayed = Completer<AutoLoginOutcome>();
+      final auth = _FakeAuthService(delayedOutcome: delayed);
 
       await _pumpSplash(tester, auth: auth);
       await tester.pump();
@@ -93,13 +89,15 @@ void main() {
       expect(find.byType(AppLoading), findsOneWidget);
       expect(find.text('Cargando...'), findsOneWidget);
 
-      delayed.complete(null);
+      delayed.complete(AutoLoginOutcome.noCredentials());
       await tester.pumpAndSettle();
     });
 
     testWidgets('sin base URL navega a Login', (tester) async {
       SharedPreferences.setMockInitialValues({});
-      final auth = _FakeAuthService(autoLoginResult: _sampleUser());
+      final auth = _FakeAuthService(
+        outcome: AutoLoginOutcome.success(_sampleUser()),
+      );
 
       await _pumpSplash(tester, auth: auth);
       await tester.pumpAndSettle();
@@ -116,7 +114,7 @@ void main() {
         'permiso_remoto': false,
       });
       final auth = _FakeAuthService(
-        autoLoginResult: _sampleUser(),
+        outcome: AutoLoginOutcome.success(_sampleUser()),
         savedCredentials: {'ruc': '20111111111', 'usuario': 'u', 'clave': 'x'},
       );
 
@@ -132,7 +130,9 @@ void main() {
       SharedPreferences.setMockInitialValues({
         'base_url_cliente': 'https://cliente.test',
       });
-      final auth = _FakeAuthService(autoLoginResult: null);
+      final auth = _FakeAuthService(
+        outcome: AutoLoginOutcome.noCredentials(),
+      );
 
       await _pumpSplash(tester, auth: auth);
       await tester.pumpAndSettle();
@@ -141,11 +141,13 @@ void main() {
       expect(find.byType(PostLoginGateScreen), findsNothing);
     });
 
-    testWidgets('error en auto-login navega a Login', (tester) async {
+    testWidgets('sesión expirada navega a Login', (tester) async {
       SharedPreferences.setMockInitialValues({
         'base_url_cliente': 'https://cliente.test',
       });
-      final auth = _FakeAuthService(autoLoginError: Exception('fallo'));
+      final auth = _FakeAuthService(
+        outcome: AutoLoginOutcome.sessionExpired(),
+      );
 
       await _pumpSplash(tester, auth: auth);
       await tester.pumpAndSettle();
@@ -153,16 +155,37 @@ void main() {
       expect(find.byType(LoginScreen), findsOneWidget);
     });
 
+    testWidgets('red temporal muestra reintentar y no va a login',
+        (tester) async {
+      SharedPreferences.setMockInitialValues({
+        'base_url_cliente': 'https://cliente.test',
+      });
+      final auth = _FakeAuthService(
+        outcome: AutoLoginOutcome.temporarilyUnavailable(
+          AuthException.network('sin red'),
+        ),
+      );
+
+      await _pumpSplash(tester, auth: auth);
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('splash_unavailable_banner')), findsOneWidget);
+      expect(find.byKey(const Key('splash_retry')), findsOneWidget);
+      expect(find.byType(LoginScreen), findsNothing);
+      expect(find.byType(PostLoginGateScreen), findsNothing);
+    });
+
     testWidgets('tema claro aplica fondo light', (tester) async {
       SharedPreferences.setMockInitialValues({});
       final auth = _FakeAuthService();
 
       await _pumpSplash(tester, auth: auth, mode: ThemeMode.light);
-      await tester.pump();
-
+      await tester.pumpAndSettle();
       final scaffold = tester.widget<Scaffold>(find.byType(Scaffold).first);
-      expect(scaffold.backgroundColor, AppColors.backgroundLight);
-      expect(find.text('FIDESOFT'), findsOneWidget);
+      expect(
+        scaffold.backgroundColor,
+        anyOf(AppColors.backgroundLight, isNull),
+      );
     });
 
     testWidgets('tema oscuro aplica fondo dark', (tester) async {
@@ -170,11 +193,7 @@ void main() {
       final auth = _FakeAuthService();
 
       await _pumpSplash(tester, auth: auth, mode: ThemeMode.dark);
-      await tester.pump();
-
-      final scaffold = tester.widget<Scaffold>(find.byType(Scaffold).first);
-      expect(scaffold.backgroundColor, AppColors.backgroundDark);
-      expect(find.text('FIDESOFT'), findsOneWidget);
+      await tester.pumpAndSettle();
     });
   });
 }

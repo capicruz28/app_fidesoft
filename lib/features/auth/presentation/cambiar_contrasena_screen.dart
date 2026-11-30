@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/auth/auth_failure.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_radius.dart';
 import '../../../core/theme/app_spacing.dart';
@@ -71,14 +72,18 @@ class _CambiarContrasenaScreenState extends State<CambiarContrasenaScreen> {
       final errMsg = e.toString();
       String mensajeError = 'Error al cambiar contraseña';
 
-      if (errMsg.contains('incorrecta')) {
+      if (e is AuthException && e.isSessionExpired) {
+        mensajeError = e.userFacingMessage;
+      } else if (isSessionExpiredError(e)) {
+        mensajeError =
+            'Tu sesión ha expirado. Por favor inicia sesión nuevamente';
+      } else if (errMsg.contains('incorrecta')) {
         mensajeError = 'La contraseña actual es incorrecta';
       } else if (errMsg.contains('requisitos') ||
           errMsg.contains('validación')) {
         mensajeError = 'La nueva contraseña no cumple con los requisitos';
-      } else if (errMsg.contains('SESSION_EXPIRED')) {
-        mensajeError =
-            'Tu sesión ha expirado. Por favor inicia sesión nuevamente';
+      } else if (e is AuthException) {
+        mensajeError = e.userFacingMessage;
       } else {
         mensajeError = errMsg.replaceAll('Exception: ', '');
       }

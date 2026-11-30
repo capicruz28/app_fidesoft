@@ -6,6 +6,8 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_radius.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/theme/app_typography.dart';
+import '../../../core/widgets/app_button.dart';
+import '../../../core/widgets/app_error_banner.dart';
 import '../../../core/widgets/app_loading.dart';
 import '../../../data/services/auth_service.dart';
 import '../../../core/config/app_config.dart';
@@ -28,6 +30,9 @@ class SplashScreen extends StatefulWidget {
 }
 
 class _SplashScreenState extends State<SplashScreen> {
+  String? _unavailableMessage;
+  bool _checking = false;
+
   @override
   void initState() {
     super.initState();
@@ -35,6 +40,12 @@ class _SplashScreenState extends State<SplashScreen> {
   }
 
   Future<void> _checkAutoLogin() async {
+    if (_checking) return;
+    setState(() {
+      _checking = true;
+      _unavailableMessage = null;
+    });
+
     try {
       final prefs = await SharedPreferences.getInstance();
       final savedBaseUrl = prefs.getString('base_url_cliente');
@@ -50,62 +61,72 @@ class _SplashScreenState extends State<SplashScreen> {
       AppConfig().setBaseUrl(savedBaseUrl);
 
       final authService = widget._authService ?? AuthService();
-      final userModel = await authService.autoLogin();
+      final outcome = await authService.autoLogin();
 
       if (!mounted) return;
 
-      if (userModel != null) {
-        // Auto-login exitoso
-        final userProvider = Provider.of<UserProvider>(context, listen: false);
+      switch (outcome.status) {
+        case AutoLoginStatus.success:
+          final userModel = outcome.user!;
+          final userProvider =
+              Provider.of<UserProvider>(context, listen: false);
+          final savedCredentials = await authService.getSavedCredentials();
+          if (!mounted) return;
+          final ruc = savedCredentials?['ruc'] ?? '';
+          final userEmail = prefs.getString('user_email');
 
-        // Obtener RUC guardado
-        final savedCredentials = await authService.getSavedCredentials();
-        if (!mounted) return;
-        final ruc = savedCredentials?['ruc'] ?? '';
+          await userProvider.setUser(
+            userModel,
+            ruc,
+            email: userEmail,
+            permisoRemoto: prefs.getBool('permiso_remoto'),
+          );
 
-        // Obtener correo guardado
-        final userEmail = prefs.getString('user_email');
+          final codigoTrabajador = userModel.strDato1;
+          if (codigoTrabajador.isNotEmpty) {
+            await NotificationService.registerTokenAfterLogin(codigoTrabajador);
+          }
+          if (!mounted) return;
 
-        // Establecer usuario en el provider
-        await userProvider.setUser(
-          userModel,
-          ruc,
-          email: userEmail,
-          permisoRemoto: prefs.getBool('permiso_remoto'),
-        );
+          Navigator.pushReplacement(
+            context,
+            MaterialPageRoute(
+              builder: (context) => const PostLoginGateScreen(),
+            ),
+          );
 
-        // Registrar token FCM
-        final codigoTrabajador = userModel.strDato1;
-        if (codigoTrabajador.isNotEmpty) {
-          await NotificationService.registerTokenAfterLogin(codigoTrabajador);
-        }
-        if (!mounted) return;
+        case AutoLoginStatus.noCredentials:
+        case AutoLoginStatus.sessionExpired:
+          Navigator.pushReplacement(
+            context,
+            MaterialPageRoute(builder: (context) => const LoginScreen()),
+          );
 
-        // Gate post-login: muestra aviso pendiente antes del dashboard (si aplica)
-        Navigator.pushReplacement(
-          context,
-          MaterialPageRoute(builder: (context) => const PostLoginGateScreen()),
-        );
-      } else {
-        // No hay token válido, ir a login
-        Navigator.pushReplacement(
-          context,
-          MaterialPageRoute(builder: (context) => const LoginScreen()),
-        );
+        case AutoLoginStatus.temporarilyUnavailable:
+          // Tokens conservados: no ir a login ni destruir sesión.
+          setState(() {
+            _unavailableMessage = outcome.error?.userFacingMessage ??
+                'No se pudo verificar la sesión. Intente de nuevo.';
+          });
       }
     } catch (e) {
       if (!mounted) return;
-      // En caso de error, ir a login
+      // Error inesperado de arranque (p. ej. prefs): ir a login sin asumir logout.
       Navigator.pushReplacement(
         context,
         MaterialPageRoute(builder: (context) => const LoginScreen()),
       );
+    } finally {
+      if (mounted) {
+        setState(() => _checking = false);
+      }
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final showRetry = _unavailableMessage != null;
 
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
@@ -150,11 +171,40 @@ class _SplashScreenState extends State<SplashScreen> {
                   ),
                 ),
                 const SizedBox(height: AppSpacing.xxl),
-                const AppLoading(
-                  key: Key('splash_loading'),
-                  message: 'Cargando...',
-                  size: 28,
-                ),
+                if (!showRetry)
+                  const AppLoading(
+                    key: Key('splash_loading'),
+                    message: 'Cargando...',
+                    size: 28,
+                  )
+                else ...[
+                  AppErrorBanner(
+                    key: const Key('splash_unavailable_banner'),
+                    message: _unavailableMessage!,
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                  AppButton(
+                    key: const Key('splash_retry'),
+                    label: 'Reintentar',
+                    onPressed: _checking ? null : _checkAutoLogin,
+                  ),
+                  const SizedBox(height: AppSpacing.xs),
+                  AppButton(
+                    key: const Key('splash_go_login'),
+                    label: 'Ir al inicio de sesión',
+                    variant: AppButtonVariant.text,
+                    onPressed: _checking
+                        ? null
+                        : () {
+                            Navigator.pushReplacement(
+                              context,
+                              MaterialPageRoute(
+                                builder: (context) => const LoginScreen(),
+                              ),
+                            );
+                          },
+                  ),
+                ],
               ],
             ),
           ),

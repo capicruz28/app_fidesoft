@@ -18,7 +18,8 @@ import 'package:app_fidesoft/features/auth/presentation/splash_screen.dart';
 
 class _HoldAuthService extends AuthService {
   @override
-  Future<UserModel?> autoLogin() => Completer<UserModel?>().future;
+  Future<AutoLoginOutcome> autoLogin() =>
+      Completer<AutoLoginOutcome>().future;
 
   @override
   Future<Map<String, String>?> getSavedCredentials() async => null;

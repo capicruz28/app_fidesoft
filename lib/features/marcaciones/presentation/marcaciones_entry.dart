@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../../core/auth/auth_failure.dart';
 import '../../../core/providers/user_provider.dart';
 import '../../../core/storage/device_token_storage.dart';
 import '../../../core/theme/app_colors.dart';
@@ -57,8 +58,8 @@ Future<void> openMarcacionesEntry(
   }
 
   bool isSessionExpired(Object e) {
-    final msg = e.toString();
-    return msg.contains('SESSION_EXPIRED') || msg.contains('credenciales');
+    if (isSessionExpiredError(e)) return true;
+    return e.toString().contains('credenciales');
   }
 
   String mensajeAmigable(Object e, {required String fallback}) {

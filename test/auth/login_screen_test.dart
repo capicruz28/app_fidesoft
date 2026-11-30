@@ -373,7 +373,8 @@ void main() {
       await _tapIngresar(tester);
       await tester.pumpAndSettle();
 
-      expect(find.textContaining('Error:'), findsOneWidget);
+      expect(find.byType(SnackBar), findsOneWidget);
+      expect(find.textContaining('cliente no encontrado'), findsOneWidget);
       expect(auth.loginCount, 0);
       expect(find.byType(LoginScreen), findsOneWidget);
     });

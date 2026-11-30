@@ -11,6 +11,7 @@ import '../../../core/widgets/app_button.dart';
 import '../../../core/widgets/app_card.dart';
 import '../../../core/widgets/app_loading.dart';
 import '../../../core/widgets/app_text_field.dart';
+import '../../../core/auth/auth_failure.dart';
 import '../../../data/services/auth_service.dart';
 import '../../../core/providers/user_provider.dart';
 import '../../../core/services/notification_service.dart';
@@ -166,18 +167,20 @@ class _LoginScreenState extends State<LoginScreen> {
         );
       }
     } catch (e) {
-      if (!mounted) return; // 👈 evita usar context si ya no está montado
-      // Cerrar loader si quedó abierto
+      if (!mounted) return;
       try {
         if (Navigator.of(context, rootNavigator: true).canPop()) {
           Navigator.of(context, rootNavigator: true).pop();
         }
       } catch (_) {}
-      //print("🧩 ERROR DE LOGIN ---> $e"); // 👈 mostrará el error completo en flutter logs
+
+      final message = e is AuthException
+          ? e.userFacingMessage
+          : classifyTransportError(e).userFacingMessage;
 
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Error: $e'), // 👈 muestra todo el texto del error
+          content: Text(message),
           backgroundColor: AppColors.error,
         ),
       );

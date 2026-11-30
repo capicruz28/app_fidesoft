@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../../core/auth/auth_failure.dart';
 import '../../../core/providers/user_provider.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_radius.dart';
@@ -61,9 +62,8 @@ class _PerfilUsuarioScreenState extends State<PerfilUsuarioScreen> {
       }
     } catch (e) {
       if (mounted) {
-        final errMsg = e.toString();
-        if (errMsg.contains('SESSION_EXPIRED') ||
-            errMsg.contains('credenciales')) {
+        if (isSessionExpiredError(e) ||
+            e.toString().contains('credenciales')) {
           final userProvider =
               Provider.of<UserProvider>(context, listen: false);
           userProvider.logout();

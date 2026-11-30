@@ -3,6 +3,7 @@ import 'package:geolocator/geolocator.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
+import '../../../core/auth/auth_failure.dart';
 import '../../../core/providers/user_provider.dart';
 import '../../../core/security/marcacion_security_guard.dart';
 import '../../../core/storage/device_token_storage.dart';
@@ -101,8 +102,8 @@ class _MarcacionesScreenState extends State<MarcacionesScreen> {
   }
 
   bool _isSessionExpired(Object e) {
-    final msg = e.toString();
-    return msg.contains('SESSION_EXPIRED') || msg.contains('credenciales');
+    if (isSessionExpiredError(e)) return true;
+    return e.toString().contains('credenciales');
   }
 
   Future<void> _handleSessionExpired() async {

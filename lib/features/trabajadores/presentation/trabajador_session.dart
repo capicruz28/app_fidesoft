@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../../core/auth/auth_failure.dart';
 import '../../../core/providers/user_provider.dart';
 import '../../../data/services/auth_service.dart';
 
@@ -27,4 +28,4 @@ Future<void> handleTrabajadorSessionExpired(BuildContext context) async {
 }
 
 bool isTrabajadorSessionExpiredError(Object error) =>
-    error.toString().contains('SESSION_EXPIRED');
+    isSessionExpiredError(error);
