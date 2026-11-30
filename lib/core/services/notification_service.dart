@@ -13,6 +13,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/navigation/app_navigator.dart';
 import '../../data/services/vacaciones_permisos_service.dart';
+import '../auth/token_storage.dart';
 import '../bootstrap/app_bootstrap.dart';
 
 // Handler top-level para notificaciones en segundo plano (requerido por Firebase)
@@ -182,9 +183,11 @@ class NotificationService {
         final prefs = await SharedPreferences.getInstance();
         await prefs.setString('fcm_token', newToken);
 
-        final String? savedToken = prefs.getString('access_token');
+        final String? savedToken = await TokenStorage.getAccessToken();
         final String? codigoTrab = prefs.getString('codigo_trabajador');
-        if (savedToken != null && codigoTrab != null) {
+        if (savedToken != null &&
+            savedToken.isNotEmpty &&
+            codigoTrab != null) {
           final deviceInfo = await _getDeviceInfo();
           await _apiService.registrarTokenDispositivo(
             tokenFcm: newToken,
@@ -213,8 +216,10 @@ class NotificationService {
         final prefs = await SharedPreferences.getInstance();
         await prefs.setString('fcm_token', token);
 
-        final String? savedToken = prefs.getString('access_token');
-        if (savedToken != null && codigoTrabajador != null) {
+        final String? savedToken = await TokenStorage.getAccessToken();
+        if (savedToken != null &&
+            savedToken.isNotEmpty &&
+            codigoTrabajador != null) {
           final deviceInfo = await _getDeviceInfo();
 
           await _apiService.registrarTokenDispositivo(

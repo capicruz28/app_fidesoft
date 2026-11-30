@@ -11,10 +11,10 @@ import 'token_storage.dart';
 
 /// Motivo de limpieza de sesión.
 enum SessionClearReason {
-  /// Logout explícito (Perfil / Dashboard): limpia también Recordarme.
+  /// Logout explícito (Perfil / Dashboard).
   manualLogout,
 
-  /// Sesión rechazada/expirada: conserva credenciales de Recordarme.
+  /// Sesión rechazada/expirada.
   sessionExpired,
 }
 
@@ -22,12 +22,14 @@ typedef SessionCacheClearer = void Function();
 
 /// Limpieza centralizada e idempotente del estado asociado al usuario.
 ///
-/// Política de preservación (T2.3):
+/// Política de preservación:
 /// - Se limpia: tokens, roles, email, permiso_remoto, codigo_trabajador,
-///   UserProvider, cachés registradas (ActivityFeedLoader) y, si
-///   [SessionClearReason.manualLogout], credenciales de Recordarme.
+///   UserProvider y cachés registradas (ActivityFeedLoader).
 /// - Se conserva: `ui_theme_mode`, `base_url_cliente`, `fcm_token` (dispositivo),
-///   token de marcación en secure storage.
+///   token de marcación en secure storage, y preferencias de Recordarme
+///   (`remember_me`, `saved_ruc`, `saved_usuario`) en logout y expiración.
+///   Recordarme solo se limpia con [AuthService.clearSavedCredentials] cuando
+///   el usuario inicia sesión con el checkbox desactivado.
 /// - FCM: se desvincula borrando `codigo_trabajador` para que onTokenRefresh
 ///   no registre al trabajador anterior. No hay endpoint de desregistro
 ///   confirmado; el próximo login re-vincula con registerTokenAfterLogin.
@@ -156,12 +158,8 @@ abstract final class SessionCleanup {
       userProvider?.logout();
     } catch (_) {}
 
-    // 6) Recordarme solo en logout manual.
-    if (reason == SessionClearReason.manualLogout) {
-      try {
-        await auth.clearSavedCredentials();
-      } catch (_) {}
-    }
+    // Recordarme (RUC/usuario/flag) se conserva siempre aquí.
+    // Solo se limpia en login exitoso con checkbox desactivado.
   }
 
   /// Limpia sesión y navega a `/login` (una sola navegación).

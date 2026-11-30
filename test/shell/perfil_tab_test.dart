@@ -246,7 +246,8 @@ void main() {
       await tester.tap(find.text('Cerrar sesión'));
       await tester.pumpAndSettle();
       expect(auth.logoutCalled, isTrue);
-      expect(auth.clearCredentialsCalled, isTrue);
+      // Recordarme se conserva tras logout manual.
+      expect(auth.clearCredentialsCalled, isFalse);
       expect(find.text('login-screen'), findsOneWidget);
       TokenStorage.debugClear();
       SessionCleanup.debugReset();

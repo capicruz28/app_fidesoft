@@ -212,30 +212,40 @@ class AuthService {
     return TokenStorage.getAccessToken();
   }
 
+  /// Persiste RUC/usuario para Recordarme. **No** guarda la contraseña.
   Future<void> saveCredentials({
     required String ruc,
     required String usuario,
-    required String clave,
   }) async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString('saved_ruc', ruc);
-    await prefs.setString('saved_usuario', usuario);
-    await prefs.setString('saved_clave', clave);
+    final trimmedRuc = ruc.trim();
+    final trimmedUsuario = usuario.trim();
+    await prefs.setString('saved_ruc', trimmedRuc);
+    await prefs.setString('saved_usuario', trimmedUsuario);
+    // H03: nunca persistir contraseña.
+    await prefs.remove('saved_clave');
     await prefs.setBool('remember_me', true);
   }
 
+  /// Credenciales de formulario Recordarme (sin contraseña).
+  ///
+  /// Requiere `remember_me == true` y ambos campos no vacíos.
   Future<Map<String, String>?> getSavedCredentials() async {
     final prefs = await SharedPreferences.getInstance();
-    final rememberMe = prefs.getBool('remember_me') ?? false;
+    // Limpieza defensiva de residuos pre-T3.2.
+    await prefs.remove('saved_clave');
 
+    final rememberMe = prefs.getBool('remember_me') ?? false;
     if (!rememberMe) return null;
 
-    final ruc = prefs.getString('saved_ruc');
-    final usuario = prefs.getString('saved_usuario');
-    final clave = prefs.getString('saved_clave');
+    final ruc = prefs.getString('saved_ruc')?.trim();
+    final usuario = prefs.getString('saved_usuario')?.trim();
 
-    if (ruc != null && usuario != null && clave != null) {
-      return {'ruc': ruc, 'usuario': usuario, 'clave': clave};
+    if (ruc != null &&
+        ruc.isNotEmpty &&
+        usuario != null &&
+        usuario.isNotEmpty) {
+      return {'ruc': ruc, 'usuario': usuario};
     }
 
     return null;

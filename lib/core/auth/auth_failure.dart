@@ -124,6 +124,24 @@ class AuthException implements Exception {
     );
   }
 
+  /// Almacenamiento seguro temporalmente inaccesible (no implica logout).
+  factory AuthException.storageUnavailable({
+    String message =
+        'No se pudo acceder al almacenamiento seguro. Intente de nuevo.',
+    Object? cause,
+  }) {
+    return AuthException(
+      kind: AuthFailureKind.application,
+      message: message,
+      code: storageUnavailableCode,
+      cause: cause,
+    );
+  }
+
+  static const storageUnavailableCode = 'STORAGE_UNAVAILABLE';
+
+  bool get isStorageUnavailable => code == storageUnavailableCode;
+
   /// Mensaje orientado a UI de login (sin cambiar layout).
   String get userFacingMessage {
     switch (kind) {
@@ -142,6 +160,10 @@ class AuthException implements Exception {
       case AuthFailureKind.permission:
         return 'No tiene permiso para realizar esta acción.';
       case AuthFailureKind.application:
+        if (isStorageUnavailable) {
+          return 'No se pudo acceder al almacenamiento seguro. Intente de nuevo.';
+        }
+        return message;
       case AuthFailureKind.unknown:
         return message;
     }

@@ -4,6 +4,7 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:app_fidesoft/core/auth/token_storage.dart';
 import 'package:app_fidesoft/core/providers/user_provider.dart';
 import 'package:app_fidesoft/core/theme/app_theme.dart';
 import 'package:app_fidesoft/core/theme/theme_provider.dart';
@@ -102,6 +103,12 @@ void main() {
 
   setUp(() {
     ActivityFeedLoader.clearCache();
+    TokenStorage.debugClear();
+    TokenStorage.debugUseMemoryStore({});
+  });
+
+  tearDown(() {
+    TokenStorage.debugClear();
   });
 
   group('ActivityItem', () {

@@ -80,7 +80,6 @@ class _FakeAuthService extends AuthService {
   Future<void> saveCredentials({
     required String ruc,
     required String usuario,
-    required String clave,
   }) async {
     saveCount++;
   }
@@ -88,6 +87,22 @@ class _FakeAuthService extends AuthService {
   @override
   Future<void> clearSavedCredentials() async {
     clearCount++;
+  }
+}
+
+/// Login fake + persistencia real de Recordarme vía [AuthService] base.
+class _PersistingAuthService extends AuthService {
+  _PersistingAuthService({this.loginResult});
+
+  final UserModel? loginResult;
+
+  @override
+  Future<UserModel> login({
+    required String ruc,
+    required String cusuar,
+    required String dclave,
+  }) async {
+    return loginResult ?? _okUser();
   }
 }
 
@@ -255,7 +270,6 @@ void main() {
         savedCredentials: {
           'ruc': '20999999999',
           'usuario': 'guardado',
-          'clave': 'clave1',
         },
       );
       final connection = _FakeConnectionService();
@@ -275,7 +289,8 @@ void main() {
 
       expect(rucField.controller?.text, '20999999999');
       expect(usuarioField.controller?.text, 'guardado');
-      expect(claveField.controller?.text, 'clave1');
+      // T3.2: Recordarme no prellena contraseña.
+      expect(claveField.controller?.text, isEmpty);
       expect(
         tester.widget<Checkbox>(find.byKey(const Key('checkbox_recordarme')))
             .value,
@@ -339,6 +354,90 @@ void main() {
       expect(find.text('POST_LOGIN_GATE'), findsOneWidget);
       expect(auth.saveCount, 1);
       expect(auth.clearCount, 0);
+    });
+
+    testWidgets(
+        'ciclo Recordarme: login guarda y nuevo LoginScreen precarga RUC/usuario/checkbox',
+        (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      // AuthService real para persistir en SharedPreferences.
+      final auth = _PersistingAuthService(loginResult: _okUser());
+      final connection = _FakeConnectionService();
+
+      await _pumpLogin(tester, auth: auth, connection: connection);
+      await tester.tap(find.byKey(const Key('checkbox_recordarme')));
+      await tester.pump();
+      await _fillCredentials(
+        tester,
+        ruc: '20999888777',
+        usuario: 'daniel.r',
+        clave: 'SoloMemoria1',
+      );
+      await _tapIngresar(tester);
+      await tester.pumpAndSettle();
+      expect(find.text('POST_LOGIN_GATE'), findsOneWidget);
+
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getBool('remember_me'), isTrue);
+      expect(prefs.getString('saved_ruc'), '20999888777');
+      expect(prefs.getString('saved_usuario'), 'daniel.r');
+      expect(prefs.getString('saved_clave'), isNull);
+
+      // Árbol nuevo (simula reabrir app / volver a Login tras logout).
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+      await _pumpLogin(
+        tester,
+        auth: AuthService(),
+        connection: connection,
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 80));
+
+      expect(find.byType(LoginScreen), findsOneWidget);
+      final rucField = tester.widget<AppTextField>(
+        find.byKey(const Key('field_ruc')),
+      );
+      final usuarioField = tester.widget<AppTextField>(
+        find.byKey(const Key('field_usuario')),
+      );
+      final claveField = tester.widget<AppTextField>(
+        find.byKey(const Key('field_clave')),
+      );
+
+      expect(rucField.controller?.text, '20999888777');
+      expect(usuarioField.controller?.text, 'daniel.r');
+      expect(claveField.controller?.text, isEmpty);
+      expect(
+        tester.widget<Checkbox>(find.byKey(const Key('checkbox_recordarme')))
+            .value,
+        isTrue,
+      );
+    });
+
+    testWidgets('Recordarme desactivado limpia RUC/usuario persistidos',
+        (tester) async {
+      SharedPreferences.setMockInitialValues({
+        'remember_me': true,
+        'saved_ruc': '20111111111',
+        'saved_usuario': 'viejo',
+      });
+      final auth = _PersistingAuthService(loginResult: _okUser());
+      final connection = _FakeConnectionService();
+
+      await _pumpLogin(tester, auth: auth, connection: connection);
+      // Checkbox viene marcado por load; desactivar.
+      await tester.tap(find.byKey(const Key('checkbox_recordarme')));
+      await tester.pump();
+      await _fillCredentials(tester, usuario: 'nuevo', clave: 'x');
+      await _tapIngresar(tester);
+      await tester.pumpAndSettle();
+
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getBool('remember_me'), isFalse);
+      expect(prefs.getString('saved_ruc'), isNull);
+      expect(prefs.getString('saved_usuario'), isNull);
+      expect(prefs.getString('saved_clave'), isNull);
     });
 
     testWidgets('error de autenticación por mensaje API', (tester) async {

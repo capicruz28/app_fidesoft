@@ -10,7 +10,9 @@ import '../../../core/widgets/app_button.dart';
 import '../../../core/widgets/app_error_banner.dart';
 import '../../../core/widgets/app_loading.dart';
 import '../../../data/services/auth_service.dart';
+import '../../../core/auth/auth_failure.dart';
 import '../../../core/auth/session_coordinator.dart';
+import '../../../core/auth/token_storage.dart';
 import '../../../core/config/app_config.dart';
 import '../../../core/providers/user_provider.dart';
 import '../../../core/services/notification_service.dart';
@@ -60,6 +62,11 @@ class _SplashScreenState extends State<SplashScreen> {
       }
 
       AppConfig().setBaseUrl(savedBaseUrl);
+
+      // T3.2: migrar access a Secure Storage + borrar saved_clave antes de autoLogin.
+      // Si falla, se conservan prefs legado (fallback en TokenStorage) y se continúa.
+      await TokenStorage.migrateIfNeeded();
+      if (!mounted) return;
 
       final authService = widget._authService ?? AuthService();
       final outcome = await authService.autoLogin();
@@ -114,6 +121,12 @@ class _SplashScreenState extends State<SplashScreen> {
       }
     } catch (e) {
       if (!mounted) return;
+      if (e is AuthException && e.isStorageUnavailable) {
+        setState(() {
+          _unavailableMessage = e.userFacingMessage;
+        });
+        return;
+      }
       // Error inesperado de arranque (p. ej. prefs): ir a login sin asumir logout.
       Navigator.pushReplacement(
         context,

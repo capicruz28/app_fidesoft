@@ -62,16 +62,18 @@ class _LoginScreenState extends State<LoginScreen> {
   Future<void> _loadSavedCredentials() async {
     try {
       final savedCredentials = await _authService.getSavedCredentials();
-      if (savedCredentials != null && mounted) {
-        // Si hay credenciales guardadas, usarlas
-        setState(() {
-          _rucController.text = savedCredentials['ruc'] ?? '20426760984';
-          _usuarioController.text = savedCredentials['usuario'] ?? '';
-          _claveController.text = savedCredentials['clave'] ?? '';
-          _rememberMe = true;
-        });
+      if (!mounted) return;
+      if (savedCredentials == null) {
+        // Sin Recordarme: RUC queda en el default del controlador; checkbox off.
+        return;
       }
-      // Si no hay credenciales guardadas, solo el RUC tiene valor por defecto
+      // Recordarme: RUC + usuario + checkbox; contraseña nunca se prellena.
+      setState(() {
+        _rucController.text = savedCredentials['ruc'] ?? _rucController.text;
+        _usuarioController.text = savedCredentials['usuario'] ?? '';
+        _claveController.text = '';
+        _rememberMe = true;
+      });
     } catch (e) {
       // Error al cargar credenciales guardadas, continuar con valores por defecto
     }
@@ -122,7 +124,6 @@ class _LoginScreenState extends State<LoginScreen> {
           await _authService.saveCredentials(
             ruc: ruc,
             usuario: usuario,
-            clave: clave,
           );
         } else {
           await _authService.clearSavedCredentials();

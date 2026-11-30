@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:app_fidesoft/core/auth/token_storage.dart';
 import 'package:app_fidesoft/core/config/connection_service.dart';
 import 'package:app_fidesoft/core/providers/user_provider.dart';
 import 'package:app_fidesoft/core/theme/app_theme.dart';
@@ -65,6 +66,9 @@ void main() {
       final suffix = mode == ThemeMode.light ? 'light' : 'dark';
 
       testWidgets('splash $suffix', (tester) async {
+        TokenStorage.debugClear();
+        TokenStorage.debugUseMemoryStore({});
+        addTearDown(TokenStorage.debugClear);
         SharedPreferences.setMockInitialValues({
           'base_url_cliente': 'https://cliente.test',
         });

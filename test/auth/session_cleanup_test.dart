@@ -104,7 +104,7 @@ void main() {
       );
 
       expect(auth.logoutCount, 1);
-      expect(auth.clearCredCount, 1);
+      expect(auth.clearCredCount, 0);
       expect(await TokenStorage.getAccessToken(), isNull);
       expect(await TokenStorage.getRefreshToken(), isNull);
       expect(user.currentUser, isNull);
@@ -121,9 +121,12 @@ void main() {
       expect(prefs.getString('base_url_cliente'), 'https://cliente.test');
       expect(prefs.getString('fcm_token'), 'fcm-device');
 
-      // Recordarme limpiado en manual
-      expect(prefs.getBool('remember_me'), isFalse);
-      expect(prefs.getString('saved_clave'), isNull);
+      // Recordarme se conserva en logout (solo se limpia en login sin checkbox).
+      expect(auth.clearCredCount, 0);
+      expect(prefs.getBool('remember_me'), isTrue);
+      expect(prefs.getString('saved_ruc'), '20111111111');
+      expect(prefs.getString('saved_usuario'), 'userA');
+      expect(prefs.getString('saved_clave'), 'secret');
 
       expect(cacheCleared, isTrue);
       expect(loader, isNotNull);
