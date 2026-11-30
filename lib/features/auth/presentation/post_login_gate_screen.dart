@@ -142,9 +142,9 @@ class _PostLoginGateScreenState extends State<PostLoginGateScreen> {
                           borderRadius: AppRadius.lgAll,
                         ),
                         alignment: Alignment.center,
-                        child: const Icon(
+                        child: Icon(
                           Icons.mark_email_unread_outlined,
-                          color: AppColors.primary,
+                          color: AppColors.primaryForeground(isDark: isDark),
                           size: 28,
                         ),
                       ),
@@ -158,7 +158,7 @@ class _PostLoginGateScreenState extends State<PostLoginGateScreen> {
                         fontFamily: AppTypography.fontDisplay,
                         fontSize: 22,
                         fontWeight: FontWeight.w800,
-                        color: AppColors.primary,
+                        color: AppColors.primaryForeground(isDark: isDark),
                       ),
                     ),
                     const SizedBox(height: AppSpacing.xl),

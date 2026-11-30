@@ -513,15 +513,18 @@ class _SolicitarPermisoScreenState extends State<SolicitarPermisoScreen> {
                                 color: isDark
                                     ? AppColors.primary.withValues(alpha: 0.16)
                                     : AppColors.infoSoft,
-                                borderColor:
-                                    AppColors.primary.withValues(alpha: 0.35),
+                                borderColor: AppColors.primaryForeground(
+                                  isDark: isDark,
+                                ).withValues(alpha: 0.45),
                                 child: Row(
                                   children: [
                                     Icon(
                                       _esPorHoras
                                           ? Icons.timelapse_rounded
                                           : Icons.event_available_rounded,
-                                      color: AppColors.primary,
+                                      color: AppColors.primaryForeground(
+                                        isDark: isDark,
+                                      ),
                                     ),
                                     const SizedBox(width: AppSpacing.sm),
                                     Expanded(

@@ -3,12 +3,20 @@ import 'package:flutter/material.dart';
 /// Paleta corporativa STN y colores semánticos de Fidesoft Mobile.
 ///
 /// Los colores semánticos NO deben sustituirse por la identidad corporativa.
+///
+/// Regla de contraste:
+/// - [primary] (#040288) se usa como **relleno** (AppBar, CTA filled, soft fills).
+/// - [primaryOnDark] / [primaryForeground] se usan como **primer plano**
+///   (iconos/textos) sobre superficies oscuras.
 abstract final class AppColors {
   // —— Identidad STN ——
   static const Color primary = Color(0xFF040288);
   static const Color secondary = Color(0xFF8282C4);
   static const Color complementary = Color(0xFF009AE1);
   static const Color neutral = Color(0xFFC4C4C4);
+
+  /// Variante luminosa del navy para foreground en tema oscuro (~5:1 sobre surfaceDark).
+  static const Color primaryOnDark = Color(0xFF7A7AF0);
 
   // —— Semánticos (estados) ——
   static const Color success = Color(0xFF2E7D32);
@@ -56,6 +64,31 @@ abstract final class AppColors {
 
   /// Acento histórico del drawer/legacy home del dashboard (apariencia preservada).
   static const Color dashboardDrawerPrimary = Color(0xFF0D47A1);
+
+  /// Primer plano de marca adaptado al brillo (iconos/textos sobre surface).
+  static Color primaryForeground({required bool isDark}) =>
+      isDark ? primaryOnDark : primary;
+
+  /// Primer plano de marca según [Brightness].
+  static Color primaryForegroundFor(Brightness brightness) =>
+      primaryForeground(isDark: brightness == Brightness.dark);
+
+  /// Primer plano de marca desde el [Theme] del [context].
+  static Color primaryForegroundOf(BuildContext context) =>
+      primaryForegroundFor(Theme.of(context).brightness);
+
+  /// Fondo de selección (nav indicator, chips) adaptado al tema.
+  static Color selectedBackground({required bool isDark}) =>
+      primary.withValues(alpha: isDark ? 0.35 : 0.12);
+
+  /// Ratio de contraste WCAG relativo entre dos colores.
+  static double contrastRatio(Color foreground, Color background) {
+    final l1 = foreground.computeLuminance();
+    final l2 = background.computeLuminance();
+    final lighter = l1 > l2 ? l1 : l2;
+    final darker = l1 > l2 ? l2 : l1;
+    return (lighter + 0.05) / (darker + 0.05);
+  }
 
   /// Color de etiqueta según código de estado de solicitud (P/A/R/N).
   static Color statusForeground(String estado) {

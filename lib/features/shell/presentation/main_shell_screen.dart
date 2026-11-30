@@ -108,7 +108,7 @@ class _MainShellScreenState extends State<MainShellScreen> {
     return CupertinoTabBar(
       currentIndex: _currentIndex,
       onTap: _selectTab,
-      activeColor: AppColors.primary,
+      activeColor: AppColors.primaryForeground(isDark: isDark),
       inactiveColor: isDark
           ? AppColors.textSecondaryDark
           : AppColors.textSecondaryLight,
@@ -163,7 +163,7 @@ abstract final class ShellTabs {
       fontSize: 12,
       fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
       color: selected
-          ? AppColors.primary
+          ? AppColors.primaryForegroundOf(context)
           : Theme.of(context).colorScheme.onSurfaceVariant,
     );
   }

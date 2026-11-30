@@ -180,9 +180,9 @@ class _AvisoPendienteScreenState extends State<AvisoPendienteScreen> {
                             borderRadius: AppRadius.mdAll,
                           ),
                           alignment: Alignment.center,
-                          child: const Icon(
+                          child: Icon(
                             Icons.picture_as_pdf_outlined,
-                            color: AppColors.primary,
+                            color: AppColors.primaryForeground(isDark: isDark),
                           ),
                         ),
                       ),
@@ -246,7 +246,8 @@ class _AvisoPendienteScreenState extends State<AvisoPendienteScreen> {
                                 ? null
                                 : (v) =>
                                     setState(() => _conforme = v ?? false),
-                            activeColor: AppColors.primary,
+                            activeColor:
+                                AppColors.primaryForeground(isDark: isDark),
                           ),
                           Expanded(
                             child: Text(

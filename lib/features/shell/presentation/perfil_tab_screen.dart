@@ -52,6 +52,7 @@ class PerfilTabScreen extends StatelessWidget {
     final user = context.watch<UserProvider>();
     final themeProvider = context.watch<ThemeProvider>();
     final isDark = themeProvider.isDarkMode;
+    final brandFg = AppColors.primaryForeground(isDark: isDark);
     final emailReal = user.userEmail.trim();
     final ruc = user.currentRUC.trim();
     final initials = _initials(user.userName);
@@ -135,7 +136,7 @@ class PerfilTabScreen extends StatelessWidget {
                 ),
                 leading: Icon(
                   isDark ? Icons.dark_mode : Icons.light_mode,
-                  color: AppColors.primary,
+                  color: brandFg,
                 ),
                 title: Text(
                   'Tema de la aplicación',
@@ -161,7 +162,7 @@ class PerfilTabScreen extends StatelessWidget {
                 trailing: Switch(
                   value: isDark,
                   onChanged: (value) => themeProvider.toggleTheme(value),
-                  activeThumbColor: AppColors.primary,
+                  activeThumbColor: brandFg,
                 ),
                 shape: RoundedRectangleBorder(borderRadius: AppRadius.mdAll),
               ),
@@ -228,6 +229,7 @@ class _ProfileHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final brandFg = AppColors.primaryForeground(isDark: isDark);
     return AppCard(
       child: Column(
         children: [
@@ -237,16 +239,16 @@ class _ProfileHeader extends StatelessWidget {
             decoration: BoxDecoration(
               shape: BoxShape.circle,
               color: AppColors.primary.withValues(alpha: isDark ? 0.28 : 0.14),
-              border: Border.all(color: AppColors.primary, width: 2.5),
+              border: Border.all(color: brandFg, width: 2.5),
             ),
             alignment: Alignment.center,
             child: Text(
               initials,
-              style: const TextStyle(
+              style: TextStyle(
                 fontFamily: AppTypography.fontDisplay,
                 fontWeight: FontWeight.w700,
                 fontSize: 28,
-                color: AppColors.primary,
+                color: brandFg,
               ),
             ),
           ),
@@ -321,12 +323,13 @@ class _ProfileTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final brandFg = AppColors.primaryForeground(isDark: isDark);
     return ListTile(
       contentPadding: const EdgeInsets.symmetric(
         horizontal: AppSpacing.md,
         vertical: AppSpacing.xs,
       ),
-      leading: Icon(icon, color: AppColors.primary),
+      leading: Icon(icon, color: brandFg),
       title: Text(
         title,
         style: TextStyle(

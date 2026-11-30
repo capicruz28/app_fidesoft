@@ -17,6 +17,7 @@ class AppLoading extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final brandFg = AppColors.primaryForegroundOf(context);
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(AppSpacing.lg),
@@ -26,9 +27,9 @@ class AppLoading extends StatelessWidget {
             SizedBox(
               width: size,
               height: size,
-              child: const CircularProgressIndicator(
+              child: CircularProgressIndicator(
                 strokeWidth: 3,
-                color: AppColors.primary,
+                color: brandFg,
               ),
             ),
             if (message != null) ...[
@@ -56,17 +57,17 @@ Future<void> showAppBlockingLoader(
   return showDialog<void>(
     context: context,
     barrierDismissible: false,
-    builder: (_) => PopScope(
+    builder: (dialogContext) => PopScope(
       canPop: false,
       child: AlertDialog(
         content: Row(
           children: [
-            const SizedBox(
+            SizedBox(
               width: 22,
               height: 22,
               child: CircularProgressIndicator(
                 strokeWidth: 3,
-                color: AppColors.primary,
+                color: AppColors.primaryForegroundOf(dialogContext),
               ),
             ),
             const SizedBox(width: AppSpacing.md),

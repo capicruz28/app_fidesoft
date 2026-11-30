@@ -45,7 +45,11 @@ class ActivityTile extends StatelessWidget {
           color: AppColors.primary.withValues(alpha: isDark ? 0.22 : 0.12),
           borderRadius: BorderRadius.circular(compact ? 10 : 12),
         ),
-        child: Icon(item.icon, color: AppColors.primary, size: compact ? 22 : 24),
+        child: Icon(
+          item.icon,
+          color: AppColors.primaryForeground(isDark: isDark),
+          size: compact ? 22 : 24,
+        ),
       ),
       title: Text(
         item.title,

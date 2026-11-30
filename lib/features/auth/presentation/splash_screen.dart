@@ -127,25 +127,25 @@ class _SplashScreenState extends State<SplashScreen> {
                     borderRadius: AppRadius.lgAll,
                   ),
                   alignment: Alignment.center,
-                  child: const Icon(
+                  child: Icon(
                     Icons.business_rounded,
-                    color: AppColors.primary,
+                    color: AppColors.primaryForeground(isDark: isDark),
                     size: 36,
                   ),
                 ),
                 const SizedBox(height: AppSpacing.xl),
-                const FittedBox(
+                FittedBox(
                   fit: BoxFit.scaleDown,
                   child: Text(
                     'FIDESOFT',
-                    key: Key('splash_brand'),
+                    key: const Key('splash_brand'),
                     maxLines: 1,
                     style: TextStyle(
                       fontFamily: AppTypography.fontDisplay,
                       fontSize: 40,
                       fontWeight: FontWeight.w800,
                       letterSpacing: 1.2,
-                      color: AppColors.primary,
+                      color: AppColors.primaryForeground(isDark: isDark),
                     ),
                   ),
                 ),

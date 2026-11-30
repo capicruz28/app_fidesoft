@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:app_fidesoft/core/providers/user_provider.dart';
+import 'package:app_fidesoft/core/theme/app_colors.dart';
 import 'package:app_fidesoft/core/theme/app_theme.dart';
 import 'package:app_fidesoft/core/theme/theme_provider.dart';
 import 'package:app_fidesoft/data/models/user_model.dart';
@@ -186,6 +187,21 @@ void main() {
       expect(find.text('RUC 20123456789'), findsOneWidget);
       await _scrollTo(tester, find.text('Cerrar sesión'));
       expect(find.text('Cerrar sesión'), findsOneWidget);
+    });
+
+    testWidgets('tema oscuro usa primaryOnDark en iconos de cuenta',
+        (tester) async {
+      await _pumpPerfil(tester, mode: ThemeMode.dark);
+      final accountIcon = tester.widget<Icon>(
+        find.descendant(
+          of: find.widgetWithText(ListTile, 'Mi cuenta'),
+          matching: find.byIcon(Icons.badge_outlined),
+        ),
+      );
+      expect(accountIcon.color, AppColors.primaryOnDark);
+
+      final initials = tester.widget<Text>(find.text('SP'));
+      expect(initials.style?.color, AppColors.primaryOnDark);
     });
 
     testWidgets('aprobaciones ocultas sin rol aprobador', (tester) async {

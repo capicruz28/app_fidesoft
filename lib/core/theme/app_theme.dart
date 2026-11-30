@@ -13,6 +13,7 @@ abstract final class AppTheme {
   static ThemeData _build({required Brightness brightness}) {
     final isDark = brightness == Brightness.dark;
     final textTheme = AppTypography.textTheme(isDark: isDark);
+    final brandFg = AppColors.primaryForeground(isDark: isDark);
 
     final scheme = ColorScheme(
       brightness: brightness,
@@ -20,7 +21,7 @@ abstract final class AppTheme {
       onPrimary: Colors.white,
       primaryContainer:
           isDark ? AppColors.primary.withValues(alpha: 0.35) : AppColors.secondary.withValues(alpha: 0.25),
-      onPrimaryContainer: isDark ? Colors.white : AppColors.primary,
+      onPrimaryContainer: isDark ? AppColors.primaryOnDark : AppColors.primary,
       secondary: AppColors.secondary,
       onSecondary: Colors.white,
       secondaryContainer:
@@ -49,7 +50,7 @@ abstract final class AppTheme {
       inverseSurface: isDark ? AppColors.surfaceLight : AppColors.surfaceDark,
       onInverseSurface:
           isDark ? AppColors.textPrimaryLight : AppColors.textPrimaryDark,
-      inversePrimary: AppColors.complementary,
+      inversePrimary: AppColors.primaryOnDark,
     );
 
     final base = ThemeData(
@@ -111,11 +112,11 @@ abstract final class AppTheme {
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
-          foregroundColor: AppColors.primary,
-          side: const BorderSide(color: AppColors.primary, width: 1.5),
+          foregroundColor: brandFg,
+          side: BorderSide(color: brandFg, width: 1.5),
           minimumSize: const Size.fromHeight(48),
           shape: RoundedRectangleBorder(borderRadius: AppRadius.mdAll),
-          textStyle: textTheme.labelLarge?.copyWith(color: AppColors.primary),
+          textStyle: textTheme.labelLarge?.copyWith(color: brandFg),
         ),
       ),
       textButtonTheme: TextButtonThemeData(
@@ -177,7 +178,7 @@ abstract final class AppTheme {
       chipTheme: ChipThemeData(
         backgroundColor:
             isDark ? AppColors.surfaceMutedDark : AppColors.surfaceMutedLight,
-        selectedColor: AppColors.primary.withValues(alpha: isDark ? 0.35 : 0.12),
+        selectedColor: AppColors.selectedBackground(isDark: isDark),
         labelStyle: textTheme.labelMedium!,
         secondaryLabelStyle: textTheme.labelMedium!,
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
@@ -205,8 +206,8 @@ abstract final class AppTheme {
         behavior: SnackBarBehavior.floating,
         shape: RoundedRectangleBorder(borderRadius: AppRadius.mdAll),
       ),
-      progressIndicatorTheme: const ProgressIndicatorThemeData(
-        color: AppColors.primary,
+      progressIndicatorTheme: ProgressIndicatorThemeData(
+        color: brandFg,
       ),
       floatingActionButtonTheme: const FloatingActionButtonThemeData(
         backgroundColor: AppColors.primary,
@@ -215,11 +216,11 @@ abstract final class AppTheme {
       bottomNavigationBarTheme: BottomNavigationBarThemeData(
         backgroundColor:
             isDark ? AppColors.surfaceDark : AppColors.surfaceLight,
-        selectedItemColor: AppColors.primary,
+        selectedItemColor: brandFg,
         unselectedItemColor:
             isDark ? AppColors.textSecondaryDark : AppColors.textSecondaryLight,
         selectedLabelStyle: textTheme.labelSmall?.copyWith(
-          color: AppColors.primary,
+          color: brandFg,
           fontWeight: FontWeight.w700,
         ),
         unselectedLabelStyle: textTheme.labelSmall,
@@ -229,12 +230,12 @@ abstract final class AppTheme {
       navigationBarTheme: NavigationBarThemeData(
         backgroundColor:
             isDark ? AppColors.surfaceDark : AppColors.surfaceLight,
-        indicatorColor: AppColors.primary.withValues(alpha: isDark ? 0.35 : 0.12),
+        indicatorColor: AppColors.selectedBackground(isDark: isDark),
         labelTextStyle: WidgetStateProperty.resolveWith((states) {
           final selected = states.contains(WidgetState.selected);
           return textTheme.labelSmall?.copyWith(
             color: selected
-                ? AppColors.primary
+                ? brandFg
                 : (isDark
                     ? AppColors.textSecondaryDark
                     : AppColors.textSecondaryLight),
@@ -245,7 +246,7 @@ abstract final class AppTheme {
           final selected = states.contains(WidgetState.selected);
           return IconThemeData(
             color: selected
-                ? AppColors.primary
+                ? brandFg
                 : (isDark
                     ? AppColors.textSecondaryDark
                     : AppColors.textSecondaryLight),
@@ -254,7 +255,7 @@ abstract final class AppTheme {
         }),
       ),
       listTileTheme: ListTileThemeData(
-        iconColor: AppColors.primary,
+        iconColor: brandFg,
         textColor:
             isDark ? AppColors.textPrimaryDark : AppColors.textPrimaryLight,
         titleTextStyle: textTheme.titleMedium,
@@ -264,7 +265,7 @@ abstract final class AppTheme {
       switchTheme: SwitchThemeData(
         thumbColor: WidgetStateProperty.resolveWith((states) {
           if (states.contains(WidgetState.selected)) {
-            return AppColors.primary;
+            return brandFg;
           }
           return AppColors.neutral;
         }),
@@ -274,6 +275,15 @@ abstract final class AppTheme {
           }
           return AppColors.neutral.withValues(alpha: 0.4);
         }),
+      ),
+      checkboxTheme: CheckboxThemeData(
+        fillColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) {
+            return brandFg;
+          }
+          return null;
+        }),
+        checkColor: const WidgetStatePropertyAll(Colors.white),
       ),
       iconTheme: IconThemeData(
         color: isDark ? AppColors.textPrimaryDark : AppColors.primary,

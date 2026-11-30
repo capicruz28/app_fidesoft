@@ -151,7 +151,7 @@ class _PerfilUsuarioScreenState extends State<PerfilUsuarioScreen> {
                       ),
                     )
                   : RefreshIndicator(
-                      color: AppColors.primary,
+                      color: AppColors.primaryForegroundOf(context),
                       onRefresh: _cargarPerfil,
                       child: SingleChildScrollView(
                         physics: const AlwaysScrollableScrollPhysics(),
@@ -341,16 +341,19 @@ class _ProfileAccountHeader extends StatelessWidget {
             decoration: BoxDecoration(
               shape: BoxShape.circle,
               color: AppColors.primary.withValues(alpha: isDark ? 0.28 : 0.14),
-              border: Border.all(color: AppColors.primary, width: 2.5),
+              border: Border.all(
+                color: AppColors.primaryForeground(isDark: isDark),
+                width: 2.5,
+              ),
             ),
             alignment: Alignment.center,
             child: Text(
               initials,
-              style: const TextStyle(
+              style: TextStyle(
                 fontFamily: AppTypography.fontDisplay,
                 fontWeight: FontWeight.w700,
                 fontSize: 28,
-                color: AppColors.primary,
+                color: AppColors.primaryForeground(isDark: isDark),
               ),
             ),
           ),
@@ -449,7 +452,11 @@ class _InfoTile extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icon, color: AppColors.primary, size: 22),
+          Icon(
+            icon,
+            color: AppColors.primaryForeground(isDark: isDark),
+            size: 22,
+          ),
           const SizedBox(width: AppSpacing.md),
           Expanded(
             child: Column(

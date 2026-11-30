@@ -237,19 +237,19 @@ class _LoginScreenState extends State<LoginScreen> {
                           borderRadius: AppRadius.lgAll,
                         ),
                         alignment: Alignment.center,
-                        child: const Icon(
+                        child: Icon(
                           Icons.business_rounded,
-                          color: AppColors.primary,
+                          color: AppColors.primaryForeground(isDark: isDark),
                           size: 32,
                         ),
                       ),
                     ),
                     const SizedBox(height: AppSpacing.md),
-                    const FittedBox(
+                    FittedBox(
                       fit: BoxFit.scaleDown,
                       child: Text(
                         'FIDESOFT',
-                        key: Key('login_brand'),
+                        key: const Key('login_brand'),
                         textAlign: TextAlign.center,
                         maxLines: 1,
                         style: TextStyle(
@@ -257,7 +257,7 @@ class _LoginScreenState extends State<LoginScreen> {
                           fontSize: 40,
                           fontWeight: FontWeight.w800,
                           letterSpacing: 1.2,
-                          color: AppColors.primary,
+                          color: AppColors.primaryForeground(isDark: isDark),
                         ),
                       ),
                     ),
@@ -319,7 +319,8 @@ class _LoginScreenState extends State<LoginScreen> {
                               Checkbox(
                                 key: const Key('checkbox_recordarme'),
                                 value: _rememberMe,
-                                activeColor: AppColors.primary,
+                                activeColor:
+                                    AppColors.primaryForeground(isDark: isDark),
                                 onChanged: _isLoading
                                     ? null
                                     : (value) {

@@ -28,8 +28,9 @@ class AppSubmoduleTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final accent = accentColor ?? AppColors.primary;
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final accent =
+        accentColor ?? AppColors.primaryForeground(isDark: isDark);
 
     return AppCard(
       onTap: onTap,

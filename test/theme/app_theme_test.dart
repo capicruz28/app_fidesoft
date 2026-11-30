@@ -20,6 +20,7 @@ void main() {
       final theme = AppTheme.dark;
       expect(theme.brightness, Brightness.dark);
       expect(theme.colorScheme.primary, AppColors.primary);
+      expect(theme.colorScheme.inversePrimary, AppColors.primaryOnDark);
       expect(theme.colorScheme.error, AppColors.error);
       expect(theme.scaffoldBackgroundColor, AppColors.backgroundDark);
     });

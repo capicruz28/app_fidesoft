@@ -187,9 +187,9 @@ class _CambiarContrasenaScreenState extends State<CambiarContrasenaScreen> {
                           borderRadius: AppRadius.mdAll,
                         ),
                         alignment: Alignment.center,
-                        child: const Icon(
+                        child: Icon(
                           Icons.shield_outlined,
-                          color: AppColors.primary,
+                          color: AppColors.primaryForeground(isDark: isDark),
                         ),
                       ),
                       const SizedBox(width: AppSpacing.md),

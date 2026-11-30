@@ -356,7 +356,7 @@ class _InicioTabScreenState extends State<InicioTabScreen> {
       body: SafeArea(
         bottom: false,
         child: RefreshIndicator(
-          color: AppColors.primary,
+          color: AppColors.primaryForegroundOf(context),
           onRefresh: () => _cargarDashboard(forceRefresh: true),
           child: CustomScrollView(
             physics: const AlwaysScrollableScrollPhysics(),
@@ -828,7 +828,9 @@ class _MetricCard extends StatelessWidget {
               fontFamily: AppTypography.fontDisplay,
               fontWeight: FontWeight.w700,
               fontSize: 28,
-              color: hasError ? AppColors.error : AppColors.primary,
+              color: hasError
+                  ? AppColors.error
+                  : AppColors.primaryForegroundOf(context),
             ),
           ),
           Text(
@@ -870,7 +872,7 @@ class _QuickAccessRow extends StatelessWidget {
       _QuickChipData(
         Icons.description_outlined,
         'Boletas',
-        AppColors.primary,
+        AppColors.primaryForegroundOf(context),
         onBoletas,
       ),
       _QuickChipData(
@@ -1097,10 +1099,10 @@ class _CumpleanosSection extends StatelessWidget {
                   backgroundColor: AppColors.secondary.withValues(alpha: 0.25),
                   child: Text(
                     initials.isEmpty ? '?' : initials,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontFamily: AppTypography.fontDisplay,
                       fontWeight: FontWeight.w700,
-                      color: AppColors.primary,
+                      color: AppColors.primaryForegroundOf(context),
                     ),
                   ),
                 ),

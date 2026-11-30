@@ -147,7 +147,7 @@ class _ActividadTabScreenState extends State<ActividadTabScreen> {
             child: !_loadedOnce && _loading
                 ? const AppLoading(message: 'Cargando actividad...')
                 : RefreshIndicator(
-                    color: AppColors.primary,
+                    color: AppColors.primaryForegroundOf(context),
                     onRefresh: () => _load(forceRefresh: true),
                     child: _buildBody(),
                   ),

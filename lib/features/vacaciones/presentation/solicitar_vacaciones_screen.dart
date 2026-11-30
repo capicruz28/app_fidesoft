@@ -413,11 +413,13 @@ class _SolicitarVacacionesScreenState extends State<SolicitarVacacionesScreen> {
                                 key: const Key('vacaciones_saldo_disponible'),
                                 '${_saldo!.saldoDisponible.toStringAsFixed(1)} días',
                                 textAlign: TextAlign.end,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontFamily: AppTypography.fontDisplay,
                                   fontSize: 20,
                                   fontWeight: FontWeight.w700,
-                                  color: AppColors.primary,
+                                  color: AppColors.primaryForeground(
+                                    isDark: isDark,
+                                  ),
                                 ),
                               ),
                             ),
