@@ -1,6 +1,7 @@
 // lib/features/vacaciones/presentation/detalle_solicitud_screen.dart
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_radius.dart';
 import '../../../../core/theme/app_spacing.dart';
@@ -21,14 +22,18 @@ class DetalleSolicitudScreen extends StatefulWidget {
     super.key,
     required this.solicitud,
     this.primaryColor,
-  });
+    VacacionesPermisosService? service,
+  }) : _service = service;
+
+  final VacacionesPermisosService? _service;
 
   @override
   State<DetalleSolicitudScreen> createState() => _DetalleSolicitudScreenState();
 }
 
 class _DetalleSolicitudScreenState extends State<DetalleSolicitudScreen> {
-  final VacacionesPermisosService _service = VacacionesPermisosService();
+  late final VacacionesPermisosService _service =
+      widget._service ?? VacacionesPermisosService();
   SolicitudModel? _solicitudCompleta;
   bool _isLoading = true;
 
@@ -48,9 +53,12 @@ class _DetalleSolicitudScreenState extends State<DetalleSolicitudScreen> {
     }
 
     try {
-      final solicitud = await _service.obtenerSolicitud(widget.solicitud.idSolicitud!);
-      final aprobaciones = await _service.obtenerAprobaciones(widget.solicitud.idSolicitud!);
-      
+      final solicitud =
+          await _service.obtenerSolicitud(widget.solicitud.idSolicitud!);
+      final aprobaciones =
+          await _service.obtenerAprobaciones(widget.solicitud.idSolicitud!);
+
+      if (!mounted) return;
       setState(() {
         _solicitudCompleta = SolicitudModel(
           idSolicitud: solicitud.idSolicitud,
@@ -80,7 +88,8 @@ class _DetalleSolicitudScreenState extends State<DetalleSolicitudScreen> {
         );
         _isLoading = false;
       });
-    } catch (e) {
+    } catch (_) {
+      if (!mounted) return;
       setState(() {
         _solicitudCompleta = widget.solicitud;
         _isLoading = false;
@@ -91,9 +100,10 @@ class _DetalleSolicitudScreenState extends State<DetalleSolicitudScreen> {
   @override
   Widget build(BuildContext context) {
     final solicitud = _solicitudCompleta ?? widget.solicitud;
-    final primaryColor = widget.primaryColor ??
+    final accent = widget.primaryColor ??
         ModuleTheme.primaryForTipo(solicitud.tipoSolicitud);
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final dateFmt = DateFormat('dd/MM/yyyy', 'es');
 
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
@@ -102,26 +112,32 @@ class _DetalleSolicitudScreenState extends State<DetalleSolicitudScreen> {
           'Detalle de ${solicitud.tipoSolicitudTexto}',
           style: const TextStyle(
             fontFamily: AppTypography.fontDisplay,
-            fontWeight: FontWeight.w600,
+            fontWeight: FontWeight.w700,
+            color: Colors.white,
           ),
         ),
-        backgroundColor: primaryColor,
+        backgroundColor: AppColors.primary,
         foregroundColor: Colors.white,
+        iconTheme: const IconThemeData(color: Colors.white),
         elevation: 0,
       ),
       body: _isLoading
-          ? const AppLoading(message: 'Cargando detalle...')
+          ? const AppLoading(
+              key: Key('detalle_solicitud_loading'),
+              message: 'Cargando detalle...',
+            )
           : SingleChildScrollView(
+              key: const Key('detalle_solicitud_scroll'),
               padding: const EdgeInsets.all(AppSpacing.screenHorizontal),
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   AppCard(
+                    key: const Key('detalle_identificacion'),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
                             Expanded(
                               child: Text(
@@ -142,10 +158,12 @@ class _DetalleSolicitudScreenState extends State<DetalleSolicitudScreen> {
                             ),
                           ],
                         ),
-                        if (solicitud.nombrePermiso != null) ...[
+                        if ((solicitud.nombrePermiso ?? '')
+                            .trim()
+                            .isNotEmpty) ...[
                           const SizedBox(height: 8),
                           Text(
-                            'Tipo: ${solicitud.nombrePermiso}',
+                            'Tipo: ${solicitud.nombrePermiso!.trim()}',
                             style: TextStyle(
                               fontFamily: AppTypography.fontBody,
                               color: isDark
@@ -156,106 +174,165 @@ class _DetalleSolicitudScreenState extends State<DetalleSolicitudScreen> {
                         ],
                         const SizedBox(height: AppSpacing.md),
                         _buildInfoRow(
-                          Icons.person,
+                          Icons.person_outline,
                           'Trabajador',
-                          solicitud.nombreTrabajador ??
-                              solicitud.codigoTrabajador,
+                          (solicitud.nombreTrabajador ?? '').trim().isNotEmpty
+                              ? solicitud.nombreTrabajador!.trim()
+                              : solicitud.codigoTrabajador,
                           isDark,
+                          accent,
                         ),
-                        const SizedBox(height: 8),
-                        _buildInfoRow(
-                          Icons.calendar_today,
-                          'Fecha Inicio',
-                          DateFormat('dd/MM/yyyy', 'es')
-                              .format(solicitud.fechaInicio),
-                          isDark,
-                        ),
-                        const SizedBox(height: 8),
-                        _buildInfoRow(
-                          Icons.calendar_today,
-                          'Fecha Fin',
-                          DateFormat('dd/MM/yyyy', 'es')
-                              .format(solicitud.fechaFin),
-                          isDark,
-                        ),
-                        const SizedBox(height: 8),
-                        _buildInfoRow(
-                          Icons.calculate,
-                          'Días Solicitados',
-                          '${solicitud.diasSolicitados?.toStringAsFixed(1) ?? '0'} días',
-                          isDark,
-                        ),
-                        if (solicitud.observacion != null &&
-                            solicitud.observacion!.isNotEmpty) ...[
-                          const SizedBox(height: AppSpacing.md),
-                          Divider(
-                            color: isDark
-                                ? AppColors.borderDark
-                                : AppColors.borderLight,
-                          ),
-                          const SizedBox(height: AppSpacing.sm),
-                          Text(
-                            'Observaciones',
-                            style: TextStyle(
-                              fontFamily: AppTypography.fontDisplay,
-                              fontWeight: FontWeight.w700,
-                              fontSize: 15,
-                              color: isDark
-                                  ? AppColors.textPrimaryDark
-                                  : AppColors.textPrimaryLight,
-                            ),
-                          ),
+                        if ((solicitud.nombreTrabajador ?? '')
+                            .trim()
+                            .isNotEmpty) ...[
                           const SizedBox(height: 8),
-                          Text(
-                            solicitud.observacion!,
-                            style: TextStyle(
-                              fontFamily: AppTypography.fontBody,
-                              color: isDark
-                                  ? AppColors.textSecondaryDark
-                                  : AppColors.textSecondaryLight,
-                            ),
-                          ),
-                        ],
-                        if (solicitud.motivo != null &&
-                            solicitud.motivo!.isNotEmpty) ...[
-                          const SizedBox(height: AppSpacing.md),
-                          Divider(
-                            color: isDark
-                                ? AppColors.borderDark
-                                : AppColors.borderLight,
-                          ),
-                          const SizedBox(height: AppSpacing.sm),
-                          Text(
-                            'Motivo',
-                            style: TextStyle(
-                              fontFamily: AppTypography.fontDisplay,
-                              fontWeight: FontWeight.w700,
-                              fontSize: 15,
-                              color: isDark
-                                  ? AppColors.textPrimaryDark
-                                  : AppColors.textPrimaryLight,
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          Text(
-                            solicitud.motivo!,
-                            style: TextStyle(
-                              fontFamily: AppTypography.fontBody,
-                              color: isDark
-                                  ? AppColors.textSecondaryDark
-                                  : AppColors.textSecondaryLight,
-                            ),
+                          _buildInfoRow(
+                            Icons.badge_outlined,
+                            'Código',
+                            solicitud.codigoTrabajador,
+                            isDark,
+                            accent,
                           ),
                         ],
                       ],
                     ),
                   ),
                   const SizedBox(height: AppSpacing.md),
-                  AppSectionHeader(
-                    title: 'Flujo de Aprobación',
-                    padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                  const AppSectionHeader(
+                    title: 'Periodo solicitado',
+                    padding: EdgeInsets.only(bottom: AppSpacing.sm),
                   ),
                   AppCard(
+                    key: const Key('detalle_periodo'),
+                    child: Column(
+                      children: [
+                        _buildInfoRow(
+                          Icons.event_outlined,
+                          solicitud.esPorHoras ? 'Fecha' : 'Fecha Inicio',
+                          dateFmt.format(solicitud.fechaInicio),
+                          isDark,
+                          accent,
+                        ),
+                        if (!solicitud.esPorHoras) ...[
+                          const SizedBox(height: 8),
+                          _buildInfoRow(
+                            Icons.event_outlined,
+                            'Fecha Fin',
+                            dateFmt.format(solicitud.fechaFin),
+                            isDark,
+                            accent,
+                          ),
+                        ],
+                        const SizedBox(height: 8),
+                        _buildInfoRow(
+                          solicitud.esPorHoras
+                              ? Icons.timelapse
+                              : Icons.calculate_outlined,
+                          solicitud.esPorHoras
+                              ? 'Horas solicitadas'
+                              : 'Días solicitados',
+                          solicitud.cantidadTexto,
+                          isDark,
+                          accent,
+                          valueKey: const Key('detalle_cantidad'),
+                        ),
+                        if (solicitud.esPorHoras &&
+                            solicitud.rangoHorario != null) ...[
+                          const SizedBox(height: 8),
+                          _buildInfoRow(
+                            Icons.schedule_outlined,
+                            'Rango horario',
+                            solicitud.rangoHorario!,
+                            isDark,
+                            accent,
+                            valueKey: const Key('detalle_rango_horario'),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                  if ((solicitud.observacion ?? '').trim().isNotEmpty ||
+                      (solicitud.motivo ?? '').trim().isNotEmpty) ...[
+                    const SizedBox(height: AppSpacing.md),
+                    const AppSectionHeader(
+                      title: 'Observaciones',
+                      padding: EdgeInsets.only(bottom: AppSpacing.sm),
+                    ),
+                    AppCard(
+                      key: const Key('detalle_observaciones'),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          if ((solicitud.observacion ?? '')
+                              .trim()
+                              .isNotEmpty) ...[
+                            Text(
+                              'Observación',
+                              style: TextStyle(
+                                fontFamily: AppTypography.fontDisplay,
+                                fontWeight: FontWeight.w700,
+                                fontSize: 14,
+                                color: isDark
+                                    ? AppColors.textPrimaryDark
+                                    : AppColors.textPrimaryLight,
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              solicitud.observacion!.trim(),
+                              style: TextStyle(
+                                fontFamily: AppTypography.fontBody,
+                                color: isDark
+                                    ? AppColors.textSecondaryDark
+                                    : AppColors.textSecondaryLight,
+                              ),
+                            ),
+                          ],
+                          if ((solicitud.motivo ?? '').trim().isNotEmpty) ...[
+                            if ((solicitud.observacion ?? '')
+                                .trim()
+                                .isNotEmpty) ...[
+                              const SizedBox(height: AppSpacing.md),
+                              Divider(
+                                color: isDark
+                                    ? AppColors.borderDark
+                                    : AppColors.borderLight,
+                              ),
+                              const SizedBox(height: AppSpacing.sm),
+                            ],
+                            Text(
+                              'Motivo',
+                              style: TextStyle(
+                                fontFamily: AppTypography.fontDisplay,
+                                fontWeight: FontWeight.w700,
+                                fontSize: 14,
+                                color: isDark
+                                    ? AppColors.textPrimaryDark
+                                    : AppColors.textPrimaryLight,
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              solicitud.motivo!.trim(),
+                              style: TextStyle(
+                                fontFamily: AppTypography.fontBody,
+                                color: isDark
+                                    ? AppColors.textSecondaryDark
+                                    : AppColors.textSecondaryLight,
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: AppSpacing.md),
+                  const AppSectionHeader(
+                    title: 'Flujo de Aprobación',
+                    padding: EdgeInsets.only(bottom: AppSpacing.sm),
+                  ),
+                  AppCard(
+                    key: const Key('detalle_flujo'),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -278,6 +355,7 @@ class _DetalleSolicitudScreenState extends State<DetalleSolicitudScreen> {
                       ],
                     ),
                   ),
+                  const SizedBox(height: AppSpacing.xl),
                 ],
               ),
             ),
@@ -289,16 +367,13 @@ class _DetalleSolicitudScreenState extends State<DetalleSolicitudScreen> {
     String label,
     String value,
     bool isDark,
-  ) {
+    Color accent, {
+    Key? valueKey,
+  }) {
     return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Icon(
-          icon,
-          size: 20,
-          color: isDark
-              ? AppColors.textSecondaryDark
-              : AppColors.textSecondaryLight,
-        ),
+        Icon(icon, size: 20, color: accent),
         const SizedBox(width: 12),
         Expanded(
           child: Column(
@@ -316,6 +391,7 @@ class _DetalleSolicitudScreenState extends State<DetalleSolicitudScreen> {
               ),
               Text(
                 value,
+                key: valueKey,
                 style: TextStyle(
                   fontFamily: AppTypography.fontDisplay,
                   fontSize: 15,
@@ -336,9 +412,9 @@ class _DetalleSolicitudScreenState extends State<DetalleSolicitudScreen> {
     final isAprobado = aprobacion.estaAprobado;
     final isRechazado = aprobacion.estaRechazado;
 
-    Color statusColor;
-    IconData statusIcon;
-    String statusText;
+    final Color statusColor;
+    final IconData statusIcon;
+    final String statusText;
 
     if (isAprobado) {
       statusColor = AppColors.success;
@@ -430,8 +506,7 @@ class _DetalleSolicitudScreenState extends State<DetalleSolicitudScreen> {
               ),
             ),
           ],
-          if (aprobacion.observacion != null &&
-              aprobacion.observacion!.isNotEmpty) ...[
+          if ((aprobacion.observacion ?? '').trim().isNotEmpty) ...[
             const SizedBox(height: 8),
             Container(
               width: double.infinity,
@@ -443,7 +518,7 @@ class _DetalleSolicitudScreenState extends State<DetalleSolicitudScreen> {
                 borderRadius: AppRadius.smAll,
               ),
               child: Text(
-                aprobacion.observacion!,
+                aprobacion.observacion!.trim(),
                 style: TextStyle(
                   fontFamily: AppTypography.fontBody,
                   color: isDark

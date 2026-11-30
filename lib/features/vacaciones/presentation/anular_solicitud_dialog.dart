@@ -1,6 +1,7 @@
 // lib/features/vacaciones/presentation/anular_solicitud_dialog.dart
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/theme/app_typography.dart';
@@ -14,7 +15,10 @@ class AnularSolicitudDialog extends StatefulWidget {
   const AnularSolicitudDialog({
     super.key,
     required this.solicitud,
-  });
+    VacacionesPermisosService? service,
+  }) : _service = service;
+
+  final VacacionesPermisosService? _service;
 
   @override
   State<AnularSolicitudDialog> createState() => _AnularSolicitudDialogState();
@@ -23,7 +27,8 @@ class AnularSolicitudDialog extends StatefulWidget {
 class _AnularSolicitudDialogState extends State<AnularSolicitudDialog> {
   final _motivoController = TextEditingController();
   final _formKey = GlobalKey<FormState>();
-  final VacacionesPermisosService _service = VacacionesPermisosService();
+  late final VacacionesPermisosService _service =
+      widget._service ?? VacacionesPermisosService();
   bool _isLoading = false;
 
   @override
@@ -33,6 +38,16 @@ class _AnularSolicitudDialogState extends State<AnularSolicitudDialog> {
   }
 
   Future<void> _procesarAnulacion() async {
+    if (_isLoading) return;
+    if (!widget.solicitud.estaPendiente) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Solo se pueden anular solicitudes pendientes'),
+          backgroundColor: AppColors.error,
+        ),
+      );
+      return;
+    }
     if (!_formKey.currentState!.validate()) {
       return;
     }
@@ -47,9 +62,7 @@ class _AnularSolicitudDialogState extends State<AnularSolicitudDialog> {
       return;
     }
 
-    setState(() {
-      _isLoading = true;
-    });
+    setState(() => _isLoading = true);
 
     try {
       final solicitudActualizada = await _service.anularSolicitud(
@@ -58,7 +71,6 @@ class _AnularSolicitudDialogState extends State<AnularSolicitudDialog> {
       );
 
       if (!mounted) return;
-
       Navigator.pop(context, solicitudActualizada);
     } catch (e) {
       if (!mounted) return;
@@ -68,15 +80,15 @@ class _AnularSolicitudDialogState extends State<AnularSolicitudDialog> {
           backgroundColor: AppColors.error,
         ),
       );
-      setState(() {
-        _isLoading = false;
-      });
+      setState(() => _isLoading = false);
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final s = widget.solicitud;
+    final dateFmt = DateFormat('dd/MM/yyyy', 'es');
 
     return AlertDialog(
       backgroundColor: isDark ? AppColors.surfaceDark : AppColors.surfaceLight,
@@ -106,9 +118,9 @@ class _AnularSolicitudDialogState extends State<AnularSolicitudDialog> {
               ),
               const SizedBox(height: AppSpacing.md),
               Text(
-                '${widget.solicitud.tipoSolicitudTexto}: '
-                '${DateFormat('dd/MM/yyyy', 'es').format(widget.solicitud.fechaInicio)} - '
-                '${DateFormat('dd/MM/yyyy', 'es').format(widget.solicitud.fechaFin)}',
+                s.esPorHoras
+                    ? '${s.tipoSolicitudTexto}: ${dateFmt.format(s.fechaInicio)}'
+                    : '${s.tipoSolicitudTexto}: ${dateFmt.format(s.fechaInicio)} - ${dateFmt.format(s.fechaFin)}',
                 style: TextStyle(
                   fontFamily: AppTypography.fontDisplay,
                   fontWeight: FontWeight.w700,
@@ -119,7 +131,7 @@ class _AnularSolicitudDialogState extends State<AnularSolicitudDialog> {
               ),
               const SizedBox(height: 8),
               Text(
-                'Días: ${widget.solicitud.diasSolicitados?.toStringAsFixed(1) ?? '0'} días',
+                'Cantidad: ${s.cantidadTexto}',
                 style: TextStyle(
                   fontFamily: AppTypography.fontBody,
                   color: isDark
@@ -129,6 +141,7 @@ class _AnularSolicitudDialogState extends State<AnularSolicitudDialog> {
               ),
               const SizedBox(height: AppSpacing.md),
               TextFormField(
+                key: const Key('anular_motivo'),
                 controller: _motivoController,
                 decoration: const InputDecoration(
                   labelText: 'Motivo de Anulación *',
@@ -137,6 +150,7 @@ class _AnularSolicitudDialogState extends State<AnularSolicitudDialog> {
                 ),
                 maxLines: 4,
                 maxLength: 200,
+                enabled: !_isLoading,
                 validator: (value) {
                   if (value == null || value.trim().isEmpty) {
                     return 'Debe ingresar un motivo de anulación';
@@ -156,6 +170,7 @@ class _AnularSolicitudDialogState extends State<AnularSolicitudDialog> {
           onPressed: _isLoading ? null : () => Navigator.pop(context),
         ),
         AppButton(
+          key: const Key('anular_confirmar'),
           label: 'Anular',
           variant: AppButtonVariant.danger,
           expand: false,

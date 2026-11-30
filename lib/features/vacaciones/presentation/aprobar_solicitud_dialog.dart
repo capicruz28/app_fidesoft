@@ -1,5 +1,6 @@
 // lib/features/vacaciones/presentation/aprobar_solicitud_dialog.dart
 import 'package:flutter/material.dart';
+
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/theme/app_typography.dart';
@@ -15,7 +16,10 @@ class AprobarSolicitudDialog extends StatefulWidget {
     super.key,
     required this.solicitud,
     required this.esAprobar,
-  });
+    VacacionesPermisosService? service,
+  }) : _service = service;
+
+  final VacacionesPermisosService? _service;
 
   @override
   State<AprobarSolicitudDialog> createState() => _AprobarSolicitudDialogState();
@@ -24,7 +28,8 @@ class AprobarSolicitudDialog extends StatefulWidget {
 class _AprobarSolicitudDialogState extends State<AprobarSolicitudDialog> {
   final _observacionController = TextEditingController();
   final _formKey = GlobalKey<FormState>();
-  final VacacionesPermisosService _service = VacacionesPermisosService();
+  late final VacacionesPermisosService _service =
+      widget._service ?? VacacionesPermisosService();
   bool _isLoading = false;
 
   @override
@@ -34,11 +39,11 @@ class _AprobarSolicitudDialogState extends State<AprobarSolicitudDialog> {
   }
 
   Future<void> _procesarAccion() async {
+    if (_isLoading) return;
     if (!_formKey.currentState!.validate()) {
       return;
     }
 
-    // Si es rechazar, la observación es obligatoria
     if (!widget.esAprobar && _observacionController.text.trim().isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -49,14 +54,11 @@ class _AprobarSolicitudDialogState extends State<AprobarSolicitudDialog> {
       return;
     }
 
-    setState(() {
-      _isLoading = true;
-    });
+    setState(() => _isLoading = true);
 
     try {
-      // Obtener IP del dispositivo (por ahora vacío, el backend puede obtenerla del request)
-      final ipDispositivo = ''; // Se puede implementar obtención real de IP si es necesario
-      
+      const ipDispositivo = '';
+
       if (widget.esAprobar) {
         await _service.aprobarSolicitud(
           idSolicitud: widget.solicitud.idSolicitud!,
@@ -74,8 +76,7 @@ class _AprobarSolicitudDialogState extends State<AprobarSolicitudDialog> {
       }
 
       if (!mounted) return;
-
-      Navigator.pop(context, true); // Retornar true para indicar éxito
+      Navigator.pop(context, true);
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -84,15 +85,14 @@ class _AprobarSolicitudDialogState extends State<AprobarSolicitudDialog> {
           backgroundColor: AppColors.error,
         ),
       );
-      setState(() {
-        _isLoading = false;
-      });
+      setState(() => _isLoading = false);
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final s = widget.solicitud;
 
     return AlertDialog(
       backgroundColor: isDark ? AppColors.surfaceDark : AppColors.surfaceLight,
@@ -124,7 +124,7 @@ class _AprobarSolicitudDialogState extends State<AprobarSolicitudDialog> {
               ),
               const SizedBox(height: AppSpacing.md),
               Text(
-                'Trabajador: ${widget.solicitud.nombreTrabajador ?? widget.solicitud.codigoTrabajador}',
+                'Trabajador: ${s.nombreTrabajador ?? s.codigoTrabajador}',
                 style: TextStyle(
                   fontFamily: AppTypography.fontDisplay,
                   fontWeight: FontWeight.w700,
@@ -135,7 +135,10 @@ class _AprobarSolicitudDialogState extends State<AprobarSolicitudDialog> {
               ),
               const SizedBox(height: 8),
               Text(
-                'Días: ${widget.solicitud.diasSolicitados?.toStringAsFixed(1) ?? '0'} días',
+                s.esPorHoras
+                    ? 'Cantidad: ${s.cantidadTexto}'
+                        '${s.rangoHorario != null ? ' · ${s.rangoHorario}' : ''}'
+                    : 'Cantidad: ${s.cantidadTexto}',
                 style: TextStyle(
                   fontFamily: AppTypography.fontBody,
                   color: isDark
@@ -145,6 +148,7 @@ class _AprobarSolicitudDialogState extends State<AprobarSolicitudDialog> {
               ),
               const SizedBox(height: AppSpacing.md),
               TextFormField(
+                key: const Key('aprobar_observacion'),
                 controller: _observacionController,
                 decoration: InputDecoration(
                   labelText: widget.esAprobar
@@ -156,8 +160,10 @@ class _AprobarSolicitudDialogState extends State<AprobarSolicitudDialog> {
                 ),
                 maxLines: 4,
                 maxLength: 500,
+                enabled: !_isLoading,
                 validator: (value) {
-                  if (!widget.esAprobar && (value == null || value.trim().isEmpty)) {
+                  if (!widget.esAprobar &&
+                      (value == null || value.trim().isEmpty)) {
                     return 'Debe ingresar un motivo para rechazar';
                   }
                   return null;
@@ -175,6 +181,7 @@ class _AprobarSolicitudDialogState extends State<AprobarSolicitudDialog> {
           onPressed: _isLoading ? null : () => Navigator.pop(context, false),
         ),
         AppButton(
+          key: const Key('aprobar_confirmar'),
           label: widget.esAprobar ? 'Aprobar' : 'Rechazar',
           variant: widget.esAprobar
               ? AppButtonVariant.primary
