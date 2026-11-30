@@ -296,6 +296,7 @@ class ApiClient {
     final failure = classifyRefreshHttpStatus(
       response.statusCode,
       bodyDetail: _tryReadDetail(response.body),
+      headers: response.headers,
     );
 
     // Solo autenticación (401 → sessionExpired) limpia tokens de ESTA sesión.

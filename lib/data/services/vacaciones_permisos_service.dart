@@ -1,8 +1,12 @@
 // lib/data/services/vacaciones_permisos_service.dart
 import 'dart:convert';
+
+import 'package:http/http.dart' as http;
+
 import '../models/solicitud_model.dart';
 import '../models/saldo_vacaciones_model.dart';
 import '../models/trabajador_model.dart';
+import '../../core/auth/auth_failure.dart';
 import '../../core/network/api_client.dart';
 import '../../core/config/app_config.dart';
 
@@ -19,18 +23,38 @@ class VacacionesPermisosService {
   }
 
   Never _lanzarErrorSolicitud(
-    int statusCode,
+    http.Response response,
     dynamic errorBody,
     String mensajeDefault,
   ) {
     final detailStr = _extraerDetail(
       errorBody is Map ? errorBody['detail'] : null,
     );
-    if (statusCode == 400 && detailStr.contains('SOLICITUD_FECHAS_SOLAPADAS')) {
+    if (response.statusCode == 400 &&
+        detailStr.contains('SOLICITUD_FECHAS_SOLAPADAS')) {
       throw Exception('SOLICITUD_FECHAS_SOLAPADAS');
     }
-    final detail = errorBody is Map ? errorBody['detail'] : null;
-    throw Exception(detail ?? mensajeDefault);
+    throw classifyApiHttpStatus(
+      response.statusCode,
+      detail: detailStr.isNotEmpty ? detailStr : mensajeDefault,
+      headers: response.headers,
+    );
+  }
+
+  Never _throwHttp(http.Response response, String fallback) {
+    String? detail;
+    try {
+      final decoded = json.decode(response.body);
+      if (decoded is Map) {
+        detail = _extraerDetail(decoded['detail']);
+        if (detail.isEmpty) detail = null;
+      }
+    } catch (_) {}
+    throw classifyApiHttpStatus(
+      response.statusCode,
+      detail: detail ?? fallback,
+      headers: response.headers,
+    );
   }
 
   // Método auxiliar para obtener el nombre de usuario del token
@@ -95,15 +119,18 @@ class VacacionesPermisosService {
       } else {
         final errorBody = json.decode(response.body);
         _lanzarErrorSolicitud(
-          response.statusCode,
+          response,
           errorBody,
           'Error al solicitar vacaciones',
         );
       }
+    } on AuthException {
+      rethrow;
     } catch (e) {
       if (e.toString().contains('SOLICITUD_FECHAS_SOLAPADAS')) {
         rethrow;
       }
+      if (isSessionExpiredError(e)) rethrow;
       throw Exception('Error de conexión: $e');
     }
   }
@@ -126,9 +153,6 @@ class VacacionesPermisosService {
         headers: const {'Content-Type': 'application/json; charset=UTF-8'},
       );
 
-      if (response.statusCode == 401) {
-        throw Exception('SESSION_EXPIRED');
-      }
       if (response.statusCode == 200) {
         final decoded = json.decode(response.body);
 
@@ -156,14 +180,15 @@ class VacacionesPermisosService {
               .toList();
         }
         return [];
-      } else {
-        final errorBody = json.decode(response.body);
-        throw Exception(
-          errorBody['detail'] ??
-              'Error al obtener solicitudes: ${response.statusCode}',
-        );
       }
+      _throwHttp(
+        response,
+        'Error al obtener solicitudes: ${response.statusCode}',
+      );
+    } on AuthException {
+      rethrow;
     } catch (e) {
+      if (isSessionExpiredError(e)) rethrow;
       // Si el error es de tipo, intentar manejar mejor el mensaje
       if (e.toString().contains('is not a subtype')) {
         throw Exception(
@@ -184,10 +209,15 @@ class VacacionesPermisosService {
 
       if (response.statusCode == 200) {
         return SolicitudModel.fromJson(json.decode(response.body));
-      } else {
-        throw Exception('Error al obtener solicitud: ${response.statusCode}');
       }
+      _throwHttp(
+        response,
+        'Error al obtener solicitud: ${response.statusCode}',
+      );
+    } on AuthException {
+      rethrow;
     } catch (e) {
+      if (isSessionExpiredError(e)) rethrow;
       throw Exception('Error de conexión: $e');
     }
   }
@@ -206,11 +236,12 @@ class VacacionesPermisosService {
 
       if (response.statusCode == 200) {
         return SolicitudModel.fromJson(json.decode(response.body));
-      } else {
-        final errorBody = json.decode(response.body);
-        throw Exception(errorBody['detail'] ?? 'Error al anular solicitud');
       }
+      _throwHttp(response, 'Error al anular solicitud');
+    } on AuthException {
+      rethrow;
     } catch (e) {
+      if (isSessionExpiredError(e)) rethrow;
       throw Exception('Error de conexión: $e');
     }
   }
@@ -339,9 +370,6 @@ class VacacionesPermisosService {
         headers: const {'Content-Type': 'application/json; charset=UTF-8'},
       );
 
-      if (response.statusCode == 401) {
-        throw Exception('SESSION_EXPIRED');
-      }
       if (response.statusCode == 200) {
         final decoded = json.decode(response.body);
 
@@ -450,14 +478,15 @@ class VacacionesPermisosService {
         } else {
           return [];
         }
-      } else {
-        final errorBody = json.decode(response.body);
-        throw Exception(
-          errorBody['detail'] ??
-              'Error al obtener solicitudes pendientes: ${response.statusCode}',
-        );
       }
+      _throwHttp(
+        response,
+        'Error al obtener solicitudes pendientes: ${response.statusCode}',
+      );
+    } on AuthException {
+      rethrow;
     } catch (e) {
+      if (isSessionExpiredError(e)) rethrow;
       if (e.toString().contains('is not a subtype')) {
         throw Exception(
           'Error: El servidor devolvió un formato de datos inesperado',
@@ -485,12 +514,13 @@ class VacacionesPermisosService {
 
       if (response.statusCode == 200) {
         return SolicitudModel.fromJson(json.decode(response.body));
-      } else {
-        final errorBody = json.decode(response.body);
-        throw Exception(errorBody['detail'] ?? 'Error al aprobar solicitud');
       }
+      _throwHttp(response, 'Error al aprobar solicitud');
+    } on AuthException {
+      rethrow;
     } catch (e) {
-      throw Exception('Error de conexi?n: $e');
+      if (isSessionExpiredError(e)) rethrow;
+      throw Exception('Error de conexión: $e');
     }
   }
 
@@ -512,12 +542,13 @@ class VacacionesPermisosService {
 
       if (response.statusCode == 200) {
         return SolicitudModel.fromJson(json.decode(response.body));
-      } else {
-        final errorBody = json.decode(response.body);
-        throw Exception(errorBody['detail'] ?? 'Error al rechazar solicitud');
       }
+      _throwHttp(response, 'Error al rechazar solicitud');
+    } on AuthException {
+      rethrow;
     } catch (e) {
-      throw Exception('Error de conexi?n: $e');
+      if (isSessionExpiredError(e)) rethrow;
+      throw Exception('Error de conexión: $e');
     }
   }
 
@@ -529,9 +560,6 @@ class VacacionesPermisosService {
         headers: const {'Content-Type': 'application/json; charset=UTF-8'},
       );
 
-      if (response.statusCode == 401) {
-        throw Exception('SESSION_EXPIRED');
-      }
       if (response.statusCode == 200) {
         final decoded = json.decode(response.body);
 
@@ -559,14 +587,15 @@ class VacacionesPermisosService {
           // Tipo inesperado, retornar lista vacía
           return [];
         }
-      } else {
-        final errorBody = json.decode(response.body);
-        throw Exception(
-          errorBody['detail'] ??
-              'Error al obtener aprobaciones: ${response.statusCode}',
-        );
       }
+      _throwHttp(
+        response,
+        'Error al obtener aprobaciones: ${response.statusCode}',
+      );
+    } on AuthException {
+      rethrow;
     } catch (e) {
+      if (isSessionExpiredError(e)) rethrow;
       // Si el error es de tipo, intentar manejar mejor el mensaje
       if (e.toString().contains('is not a subtype')) {
         throw Exception(
@@ -587,15 +616,17 @@ class VacacionesPermisosService {
 
       if (response.statusCode == 200) {
         return SaldoVacacionesModel.fromJson(json.decode(response.body));
-      } else {
-        throw Exception('Error al obtener saldo: ${response.statusCode}');
       }
+      _throwHttp(response, 'Error al obtener saldo: ${response.statusCode}');
+    } on AuthException {
+      rethrow;
     } catch (e) {
-      throw Exception('Error de conexi?n: $e');
+      if (isSessionExpiredError(e)) rethrow;
+      throw Exception('Error de conexión: $e');
     }
   }
 
-  /// Obtener cat?logos (tipos de permiso, etc.)
+  /// Obtener catálogos (tipos de permiso, etc.)
   Future<Map<String, dynamic>> obtenerCatalogos() async {
     try {
       final response = await ApiClient.get(
@@ -605,11 +636,13 @@ class VacacionesPermisosService {
 
       if (response.statusCode == 200) {
         return json.decode(response.body);
-      } else {
-        throw Exception('Error al obtener cat?logos: ${response.statusCode}');
       }
+      _throwHttp(response, 'Error al obtener catálogos: ${response.statusCode}');
+    } on AuthException {
+      rethrow;
     } catch (e) {
-      throw Exception('Error de conexi?n: $e');
+      if (isSessionExpiredError(e)) rethrow;
+      throw Exception('Error de conexión: $e');
     }
   }
 
@@ -676,15 +709,18 @@ class VacacionesPermisosService {
       } else {
         final errorBody = json.decode(response.body);
         _lanzarErrorSolicitud(
-          response.statusCode,
+          response,
           errorBody,
           'Error al solicitar permiso',
         );
       }
+    } on AuthException {
+      rethrow;
     } catch (e) {
       if (e.toString().contains('SOLICITUD_FECHAS_SOLAPADAS')) {
         rethrow;
       }
+      if (isSessionExpiredError(e)) rethrow;
       throw Exception('Error de conexión: $e');
     }
   }
@@ -695,8 +731,11 @@ class VacacionesPermisosService {
       // Filtrar solo permisos de mis solicitudes
       final todas = await misSolicitudesVacaciones();
       return todas.where((s) => s.tipoSolicitud == 'P').toList();
+    } on AuthException {
+      rethrow;
     } catch (e) {
-      throw Exception('Error de conexi?n: $e');
+      if (isSessionExpiredError(e)) rethrow;
+      throw Exception('Error de conexión: $e');
     }
   }
 
@@ -753,14 +792,15 @@ class VacacionesPermisosService {
 
       if (response.statusCode == 200) {
         return TrabajadoresResponse.fromJson(json.decode(response.body));
-      } else {
-        final errorBody = json.decode(response.body);
-        throw Exception(
-          errorBody['detail'] ??
-              'Error al obtener trabajadores: ${response.statusCode}',
-        );
       }
+      _throwHttp(
+        response,
+        'Error al obtener trabajadores: ${response.statusCode}',
+      );
+    } on AuthException {
+      rethrow;
     } catch (e) {
+      if (isSessionExpiredError(e)) rethrow;
       throw Exception('Error de conexión: $e');
     }
   }
@@ -814,14 +854,15 @@ class VacacionesPermisosService {
 
       if (response.statusCode == 200) {
         return TrabajadoresResponse.fromJson(json.decode(response.body));
-      } else {
-        final errorBody = json.decode(response.body);
-        throw Exception(
-          errorBody['detail'] ??
-              'Error al obtener cumpleaños: ${response.statusCode}',
-        );
       }
+      _throwHttp(
+        response,
+        'Error al obtener cumpleaños: ${response.statusCode}',
+      );
+    } on AuthException {
+      rethrow;
     } catch (e) {
+      if (isSessionExpiredError(e)) rethrow;
       throw Exception('Error de conexión: $e');
     }
   }

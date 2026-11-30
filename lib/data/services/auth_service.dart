@@ -149,6 +149,7 @@ class AuthService {
       throw classifyLoginHttpStatus(
         response.statusCode,
         detail: detail,
+        headers: response.headers,
       );
     } on AuthException {
       rethrow;

@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 
 import '../../../core/auth/auth_failure.dart';
 import '../../../core/auth/session_cleanup.dart';
+import '../../../core/network/uncertain_operation.dart';
 import '../../../core/providers/user_provider.dart';
 import '../../../core/security/marcacion_security_guard.dart';
 import '../../../core/storage/device_token_storage.dart';
@@ -18,6 +19,7 @@ import '../../../core/widgets/app_card.dart';
 import '../../../core/widgets/app_error_banner.dart';
 import '../../../core/widgets/app_loading.dart';
 import '../../../core/widgets/app_status_tag.dart';
+import '../../../core/widgets/uncertain_result_dialog.dart';
 import '../../../data/services/marcaciones_service.dart';
 
 class _TipoMarcacion {
@@ -89,11 +91,14 @@ class _MarcacionesScreenState extends State<MarcacionesScreen> {
   bool _isLoadingEstado = true;
   bool _isVerificandoDispositivo = true;
   bool _isMarcando = false;
+  bool _verificandoResultado = false;
+  bool _esperaConfirmacion = false;
   bool _dispositivoPermitido = true;
   bool _handlingSessionExpired = false;
   String? _errorIntegridad;
   String? _errorEstado;
   _UbicacionUiEstado _ubicacionEstado = _UbicacionUiEstado.desconocido;
+  _TipoMarcacion? _tipoPendienteConfirmacion;
 
   @override
   void initState() {
@@ -260,12 +265,15 @@ class _MarcacionesScreenState extends State<MarcacionesScreen> {
 
   Future<void> _ejecutarMarcacion(_TipoMarcacion tipo) async {
     if (_isMarcando ||
+        _verificandoResultado ||
+        _esperaConfirmacion ||
         !_dispositivoPermitido ||
         _siguienteMarcacion?.id != tipo.id) {
       return;
     }
 
     setState(() => _isMarcando = true);
+    var postEnviado = false;
 
     try {
       // 1) Revalidar integridad en el momento de marcar
@@ -289,6 +297,7 @@ class _MarcacionesScreenState extends State<MarcacionesScreen> {
       final token = await DeviceTokenStorage.getOrCreate();
 
       // 4) Payload limpio: tipo + device_id (token) + lat/lng (sin hora local)
+      postEnviado = true;
       await _service.marcar(
         tipo.id,
         token,
@@ -301,6 +310,8 @@ class _MarcacionesScreenState extends State<MarcacionesScreen> {
       setState(() {
         _ubicacionEstado = _UbicacionUiEstado.obtenida;
         _isMarcando = false;
+        _esperaConfirmacion = false;
+        _tipoPendienteConfirmacion = null;
       });
 
       ScaffoldMessenger.of(context).showSnackBar(
@@ -315,8 +326,17 @@ class _MarcacionesScreenState extends State<MarcacionesScreen> {
       if (!mounted) return;
 
       if (_isSessionExpired(e)) {
-        setState(() => _isMarcando = false);
+        setState(() {
+          _isMarcando = false;
+          _verificandoResultado = false;
+          _esperaConfirmacion = false;
+        });
         await _handleSessionExpired();
+        return;
+      }
+
+      if (postEnviado && isUncertainTransportFailure(e)) {
+        await _verificarMarcacionTrasIncierto(tipo);
         return;
       }
 
@@ -340,13 +360,169 @@ class _MarcacionesScreenState extends State<MarcacionesScreen> {
         }
       });
 
+      final friendly = e is AuthException
+          ? e.userFacingMessage
+          : _mensajeErrorAmigable(
+              e,
+              fallback:
+                  'No se pudo registrar la marcación. Inténtalo de nuevo.',
+            );
+
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(
-            _mensajeErrorAmigable(
-              e,
-              fallback: 'No se pudo registrar la marcación. Inténtalo de nuevo.',
+          content: Text(friendly),
+          backgroundColor: AppColors.error,
+        ),
+      );
+    }
+  }
+
+  Future<void> _verificarMarcacionTrasIncierto(_TipoMarcacion tipo) async {
+    setState(() {
+      _verificandoResultado = true;
+      _tipoPendienteConfirmacion = tipo;
+    });
+
+    try {
+      final estado = await _service.obtenerEstadoHoy();
+      if (!mounted) return;
+
+      final hora = _formatearHoraHmm(estado[tipo.id]);
+      if (hora != null) {
+        setState(() {
+          _horasMarcadas[tipo.id] = hora;
+          _ubicacionEstado = _UbicacionUiEstado.obtenida;
+          _isMarcando = false;
+          _verificandoResultado = false;
+          _esperaConfirmacion = false;
+          _tipoPendienteConfirmacion = null;
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('${tipo.nombre} registrado correctamente'),
+            backgroundColor: AppColors.success,
+          ),
+        );
+        return;
+      }
+
+      // GET OK sin hora: no basta para descartar el POST (consistencia eventual).
+      setState(() {
+        _verificandoResultado = false;
+        _esperaConfirmacion = true;
+      });
+      final action = await showUncertainResultDialog(
+        context,
+        secondaryLabel: 'Actualizar estado',
+      );
+      if (!mounted) return;
+      setState(() => _isMarcando = false);
+      if (action == 'secondary') {
+        await _actualizarEstadoTrasIncierto();
+      }
+    } catch (e) {
+      if (!mounted) return;
+      if (_isSessionExpired(e)) {
+        setState(() {
+          _isMarcando = false;
+          _verificandoResultado = false;
+          _esperaConfirmacion = false;
+        });
+        await _handleSessionExpired();
+        return;
+      }
+
+      setState(() {
+        _verificandoResultado = false;
+        _esperaConfirmacion = true;
+      });
+
+      final action = await showUncertainResultDialog(
+        context,
+        secondaryLabel: 'Actualizar estado',
+      );
+      if (!mounted) return;
+      if (action == 'secondary') {
+        await _actualizarEstadoTrasIncierto();
+      } else {
+        // Mantener bloqueo de nueva marcación hasta actualizar estado.
+        setState(() => _isMarcando = false);
+      }
+    }
+  }
+
+  Future<void> _actualizarEstadoTrasIncierto() async {
+    final tipo = _tipoPendienteConfirmacion;
+    setState(() {
+      _verificandoResultado = true;
+      _isMarcando = true;
+    });
+    try {
+      final estado = await _service.obtenerEstadoHoy();
+      if (!mounted) return;
+      final horas = <String, String>{};
+      for (final t in _tiposMarcacion) {
+        final hora = _formatearHoraHmm(estado[t.id]);
+        if (hora != null) horas[t.id] = hora;
+      }
+      final tipoLocal = tipo;
+      final confirmado =
+          tipoLocal != null && horas.containsKey(tipoLocal.id);
+      setState(() {
+        _horasMarcadas
+          ..clear()
+          ..addAll(horas);
+        _verificandoResultado = false;
+        _isMarcando = false;
+        _errorEstado = null;
+        if (confirmado) {
+          _esperaConfirmacion = false;
+          _tipoPendienteConfirmacion = null;
+        } else {
+          // Segunda consulta sin hora: salida de recuperación (no fallo definitivo).
+          _esperaConfirmacion = false;
+          _tipoPendienteConfirmacion = null;
+        }
+      });
+      if (confirmado) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('${tipoLocal.nombre} registrado correctamente'),
+            backgroundColor: AppColors.success,
+          ),
+        );
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'El estado actual no muestra la marcación. Verifique antes de '
+              'volver a marcar: pudo haberse registrado con demora.',
             ),
+            backgroundColor: AppColors.primary,
+            duration: Duration(seconds: 5),
+          ),
+        );
+      }
+    } catch (e) {
+      if (!mounted) return;
+      if (_isSessionExpired(e)) {
+        setState(() {
+          _verificandoResultado = false;
+          _isMarcando = false;
+        });
+        await _handleSessionExpired();
+        return;
+      }
+      setState(() {
+        _verificandoResultado = false;
+        _isMarcando = false;
+        _esperaConfirmacion = true;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Aún no se pudo verificar el estado. Intente actualizar de nuevo '
+            'antes de marcar.',
           ),
           backgroundColor: AppColors.error,
         ),
@@ -879,8 +1055,17 @@ class _MarcacionesScreenState extends State<MarcacionesScreen> {
     required Color primaryColor,
     required bool isDark,
   }) {
-    final label = diaCompleto ? 'Jornada completada' : siguiente!.accion;
-    final ctaEnabled = !diaCompleto && !_isMarcando;
+    final label = diaCompleto
+        ? 'Jornada completada'
+        : _verificandoResultado
+            ? 'Verificando marcación…'
+            : _esperaConfirmacion
+                ? 'Actualice el estado antes de marcar'
+                : siguiente!.accion;
+    final ctaEnabled = !diaCompleto &&
+        !_isMarcando &&
+        !_verificandoResultado &&
+        !_esperaConfirmacion;
 
     return Material(
       color: Theme.of(context).scaffoldBackgroundColor,
@@ -932,13 +1117,17 @@ class _MarcacionesScreenState extends State<MarcacionesScreen> {
                   color: Colors.transparent,
                   child: InkWell(
                     key: const Key('marcaciones_cta'),
-                    onTap: ctaEnabled
-                        ? () => _ejecutarMarcacion(siguiente!)
-                        : null,
+                    onTap: diaCompleto || _isMarcando || _verificandoResultado
+                        ? null
+                        : _esperaConfirmacion
+                            ? _actualizarEstadoTrasIncierto
+                            : ctaEnabled
+                                ? () => _ejecutarMarcacion(siguiente!)
+                                : null,
                     borderRadius: AppRadius.lgAll,
                     child: Padding(
                       padding: const EdgeInsets.symmetric(vertical: 18),
-                      child: _isMarcando
+                      child: (_isMarcando || _verificandoResultado)
                           ? const Center(
                               child: SizedBox(
                                 height: 24,
@@ -949,6 +1138,26 @@ class _MarcacionesScreenState extends State<MarcacionesScreen> {
                                 ),
                               ),
                             )
+                          : _esperaConfirmacion
+                              ? const Row(
+                                  key: Key('marcaciones_cta_actualizar'),
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    Icon(
+                                      Icons.refresh,
+                                      color: Colors.white,
+                                    ),
+                                    SizedBox(width: 8),
+                                    Text(
+                                      'Actualizar estado',
+                                      style: TextStyle(
+                                        color: Colors.white,
+                                        fontWeight: FontWeight.w700,
+                                        fontSize: 16,
+                                      ),
+                                    ),
+                                  ],
+                                )
                           : Row(
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: [

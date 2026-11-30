@@ -4,6 +4,8 @@ import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
+import '../../../../core/auth/auth_failure.dart';
+import '../../../../core/network/uncertain_operation.dart';
 import '../../../../core/providers/user_provider.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_radius.dart';
@@ -16,8 +18,10 @@ import '../../../../core/widgets/app_error_banner.dart';
 import '../../../../core/widgets/app_loading.dart';
 import '../../../../core/widgets/app_section_header.dart';
 import '../../../../core/widgets/app_text_field.dart';
+import '../../../../core/widgets/uncertain_result_dialog.dart';
 import '../../../../data/models/catalogo_model.dart';
 import '../../../../data/services/vacaciones_permisos_service.dart';
+import '../../vacaciones/presentation/mis_solicitudes_screen.dart';
 
 class SolicitarPermisoScreen extends StatefulWidget {
   final Color primaryColor;
@@ -316,6 +320,13 @@ class _SolicitarPermisoScreenState extends State<SolicitarPermisoScreen> {
       _isLoading = true;
     });
 
+    final codigoPermiso = _tipoPermisoSeleccionado!.codigo;
+    final fechaInicio = _fechaInicio!;
+    final fechaFin = _esPorHoras ? _fechaInicio! : _fechaFin!;
+    final horaInicio =
+        _esPorHoras ? _formatearHora(_horaInicio!) : null;
+    final horaFin = _esPorHoras ? _formatearHora(_horaFin!) : null;
+
     try {
       final userProvider = Provider.of<UserProvider>(context, listen: false);
       final codigoTrabajador = userProvider.currentUser?.strDato1 ?? '';
@@ -327,11 +338,11 @@ class _SolicitarPermisoScreenState extends State<SolicitarPermisoScreen> {
       if (_esPorHoras) {
         await _service.solicitarPermiso(
           codigoTrabajador: codigoTrabajador,
-          codigoPermiso: _tipoPermisoSeleccionado!.codigo,
-          fechaInicio: _fechaInicio!,
-          fechaFin: _fechaInicio!,
-          horaInicio: _formatearHora(_horaInicio!),
-          horaFin: _formatearHora(_horaFin!),
+          codigoPermiso: codigoPermiso,
+          fechaInicio: fechaInicio,
+          fechaFin: fechaInicio,
+          horaInicio: horaInicio,
+          horaFin: horaFin,
           horasSolicitadas: _horasSolicitadas!,
           diasSolicitados: 0,
           observacion: _observacionController.text.isEmpty
@@ -341,9 +352,9 @@ class _SolicitarPermisoScreenState extends State<SolicitarPermisoScreen> {
       } else {
         await _service.solicitarPermiso(
           codigoTrabajador: codigoTrabajador,
-          codigoPermiso: _tipoPermisoSeleccionado!.codigo,
-          fechaInicio: _fechaInicio!,
-          fechaFin: _fechaFin!,
+          codigoPermiso: codigoPermiso,
+          fechaInicio: fechaInicio,
+          fechaFin: fechaFin,
           diasSolicitados: _diasSolicitados!,
           observacion: _observacionController.text.isEmpty
               ? null
@@ -363,6 +374,30 @@ class _SolicitarPermisoScreenState extends State<SolicitarPermisoScreen> {
       Navigator.pop(context, true);
     } catch (e) {
       if (!mounted) return;
+
+      if (isUncertainTransportFailure(e)) {
+        if (mounted) setState(() => _isLoading = false);
+        final confirmed = await _verificarSolicitudPermisoIncierta(
+          codigoPermiso: codigoPermiso,
+          fechaInicio: fechaInicio,
+          fechaFin: fechaFin,
+          horaInicio: horaInicio,
+          horaFin: horaFin,
+        );
+        if (!mounted) return;
+        if (confirmed) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Solicitud de permiso enviada exitosamente'),
+              backgroundColor: AppColors.success,
+            ),
+          );
+          Navigator.pop(context, true);
+          return;
+        }
+        return;
+      }
+
       final errorMsg = e.toString().toLowerCase();
       final esSolapamiento = errorMsg.contains('solicitud_fechas_solapadas') ||
           errorMsg.contains('ya existe una solicitud pendiente o aprobada');
@@ -382,9 +417,10 @@ class _SolicitarPermisoScreenState extends State<SolicitarPermisoScreen> {
           ),
         );
       } else {
+        final msg = e is AuthException ? e.userFacingMessage : 'Error: $e';
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Error: $e'),
+            content: Text(msg),
             backgroundColor: AppColors.error,
           ),
         );
@@ -396,6 +432,51 @@ class _SolicitarPermisoScreenState extends State<SolicitarPermisoScreen> {
         });
       }
     }
+  }
+
+  Future<bool> _verificarSolicitudPermisoIncierta({
+    required String codigoPermiso,
+    required DateTime fechaInicio,
+    required DateTime fechaFin,
+    String? horaInicio,
+    String? horaFin,
+  }) async {
+    try {
+      // Usar la página cruda: el filtro P solo no permite detectar paginación.
+      final page = await _service.misSolicitudesVacaciones(page: 1, limit: 20);
+      if (!mounted) return false;
+      final permisos = page.where((s) => s.tipoSolicitud == 'P').toList();
+      final outcome = matchSolicitudInList(
+        permisos,
+        SolicitudMatchQuery(
+          tipoSolicitud: 'P',
+          fechaInicio: fechaInicio,
+          fechaFin: fechaFin,
+          codigoPermiso: codigoPermiso,
+          horaInicio: horaInicio,
+          horaFin: horaFin,
+        ),
+        pageItemCount: page.length,
+        pageLimit: 20,
+      );
+      if (outcome == SolicitudMatchOutcome.confirmed) return true;
+    } catch (_) {}
+
+    if (!mounted) return false;
+    final action = await showUncertainResultDialog(
+      context,
+      secondaryLabel: 'Ver mis solicitudes',
+    );
+    if (!mounted) return false;
+    if (action == 'secondary') {
+      await Navigator.push<void>(
+        context,
+        MaterialPageRoute(
+          builder: (_) => const MisSolicitudesScreen(tipo: 'P'),
+        ),
+      );
+    }
+    return false;
   }
 
   @override

@@ -1,10 +1,13 @@
 // lib/features/vacaciones/presentation/aprobar_solicitud_dialog.dart
 import 'package:flutter/material.dart';
 
+import '../../../../core/auth/auth_failure.dart';
+import '../../../../core/network/uncertain_operation.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/widgets/app_button.dart';
+import '../../../../core/widgets/uncertain_result_dialog.dart';
 import '../../../../data/models/solicitud_model.dart';
 import '../../../../data/services/vacaciones_permisos_service.dart';
 
@@ -31,6 +34,7 @@ class _AprobarSolicitudDialogState extends State<AprobarSolicitudDialog> {
   late final VacacionesPermisosService _service =
       widget._service ?? VacacionesPermisosService();
   bool _isLoading = false;
+  bool _verificando = false;
 
   @override
   void dispose() {
@@ -39,7 +43,7 @@ class _AprobarSolicitudDialogState extends State<AprobarSolicitudDialog> {
   }
 
   Future<void> _procesarAccion() async {
-    if (_isLoading) return;
+    if (_isLoading || _verificando) return;
     if (!_formKey.currentState!.validate()) {
       return;
     }
@@ -79,9 +83,28 @@ class _AprobarSolicitudDialogState extends State<AprobarSolicitudDialog> {
       Navigator.pop(context, true);
     } catch (e) {
       if (!mounted) return;
+
+      if (isUncertainTransportFailure(e)) {
+        if (mounted) {
+          setState(() {
+            _isLoading = false;
+          });
+        }
+        final confirmed = await _verificarDecisionIncierta();
+        if (!mounted) return;
+        if (confirmed) {
+          Navigator.pop(context, true);
+          return;
+        }
+        if (mounted) setState(() => _verificando = false);
+        return;
+      }
+
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Error: $e'),
+          content: Text(
+            e is AuthException ? e.userFacingMessage : 'Error: $e',
+          ),
           backgroundColor: AppColors.error,
         ),
       );
@@ -89,10 +112,41 @@ class _AprobarSolicitudDialogState extends State<AprobarSolicitudDialog> {
     }
   }
 
+  Future<bool> _verificarDecisionIncierta() async {
+    setState(() => _verificando = true);
+    final id = widget.solicitud.idSolicitud;
+    if (id == null) {
+      if (mounted) setState(() => _verificando = false);
+      await showUncertainResultDialog(context);
+      return false;
+    }
+
+    try {
+      final actual = await _service.obtenerSolicitud(id);
+      if (!mounted) return false;
+      final outcome = verifyDecisionState(
+        expectedApprove: widget.esAprobar,
+        estado: actual.estado,
+      );
+      if (outcome == DecisionVerifyOutcome.confirmed) {
+        if (mounted) setState(() => _verificando = false);
+        return true;
+      }
+    } catch (_) {
+      // GET fallido → incierto
+    }
+
+    if (!mounted) return false;
+    setState(() => _verificando = false);
+    await showUncertainResultDialog(context);
+    return false;
+  }
+
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final s = widget.solicitud;
+    final busy = _isLoading || _verificando;
 
     return AlertDialog(
       backgroundColor: isDark ? AppColors.surfaceDark : AppColors.surfaceLight,
@@ -122,6 +176,13 @@ class _AprobarSolicitudDialogState extends State<AprobarSolicitudDialog> {
                       : AppColors.textPrimaryLight,
                 ),
               ),
+              if (_verificando) ...[
+                const SizedBox(height: AppSpacing.md),
+                const Text(
+                  'Verificando estado de la solicitud…',
+                  style: TextStyle(fontFamily: AppTypography.fontBody),
+                ),
+              ],
               const SizedBox(height: AppSpacing.md),
               Text(
                 'Trabajador: ${s.nombreTrabajador ?? s.codigoTrabajador}',
@@ -160,7 +221,7 @@ class _AprobarSolicitudDialogState extends State<AprobarSolicitudDialog> {
                 ),
                 maxLines: 4,
                 maxLength: 500,
-                enabled: !_isLoading,
+                enabled: !busy,
                 validator: (value) {
                   if (!widget.esAprobar &&
                       (value == null || value.trim().isEmpty)) {
@@ -178,7 +239,7 @@ class _AprobarSolicitudDialogState extends State<AprobarSolicitudDialog> {
           label: 'Cancelar',
           variant: AppButtonVariant.text,
           expand: false,
-          onPressed: _isLoading ? null : () => Navigator.pop(context, false),
+          onPressed: busy ? null : () => Navigator.pop(context, false),
         ),
         AppButton(
           key: const Key('aprobar_confirmar'),
@@ -187,8 +248,8 @@ class _AprobarSolicitudDialogState extends State<AprobarSolicitudDialog> {
               ? AppButtonVariant.primary
               : AppButtonVariant.danger,
           expand: false,
-          isLoading: _isLoading,
-          onPressed: _isLoading ? null : _procesarAccion,
+          isLoading: busy,
+          onPressed: busy ? null : _procesarAccion,
         ),
       ],
     );

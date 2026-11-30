@@ -1,8 +1,29 @@
 import 'dart:convert';
 
+import 'package:http/http.dart' as http;
+
+import '../../core/auth/auth_failure.dart';
 import '../../core/network/api_client.dart';
 
 class MarcacionesService {
+  String? _detailFromBody(String body) {
+    try {
+      final decoded = json.decode(body);
+      if (decoded is Map && decoded['detail'] != null) {
+        return decoded['detail'].toString();
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  Never _throwHttp(http.Response response, String fallback) {
+    throw classifyApiHttpStatus(
+      response.statusCode,
+      detail: _detailFromBody(response.body) ?? fallback,
+      headers: response.headers,
+    );
+  }
+
   Future<bool> verificarDispositivo(String token) async {
     try {
       final encodedToken = Uri.encodeComponent(token);
@@ -15,18 +36,11 @@ class MarcacionesService {
         final body = json.decode(response.body) as Map<String, dynamic>;
         return body['registrado'] == true;
       }
-      if (response.statusCode == 401) {
-        throw Exception('SESSION_EXPIRED');
-      }
-
-      final body = json.decode(response.body);
-      throw Exception(
-        body is Map<String, dynamic> && body['detail'] != null
-            ? body['detail']
-            : 'Error al verificar dispositivo',
-      );
+      _throwHttp(response, 'Error al verificar dispositivo');
+    } on AuthException {
+      rethrow;
     } catch (e) {
-      if (e.toString().contains('SESSION_EXPIRED')) rethrow;
+      if (isSessionExpiredError(e)) rethrow;
       throw Exception('Error al verificar dispositivo: $e');
     }
   }
@@ -47,18 +61,11 @@ class MarcacionesService {
       if (response.statusCode == 200 || response.statusCode == 201) {
         return;
       }
-      if (response.statusCode == 401) {
-        throw Exception('SESSION_EXPIRED');
-      }
-
-      final body = json.decode(response.body);
-      throw Exception(
-        body is Map<String, dynamic> && body['detail'] != null
-            ? body['detail']
-            : 'Error al registrar dispositivo',
-      );
+      _throwHttp(response, 'Error al registrar dispositivo');
+    } on AuthException {
+      rethrow;
     } catch (e) {
-      if (e.toString().contains('SESSION_EXPIRED')) rethrow;
+      if (isSessionExpiredError(e)) rethrow;
       throw Exception('Error al registrar dispositivo: $e');
     }
   }
@@ -77,18 +84,11 @@ class MarcacionesService {
         }
         throw Exception('Respuesta inválida de estado del día');
       }
-      if (response.statusCode == 401) {
-        throw Exception('SESSION_EXPIRED');
-      }
-
-      final body = json.decode(response.body);
-      throw Exception(
-        body is Map<String, dynamic> && body['detail'] != null
-            ? body['detail']
-            : 'Error al obtener estado del día',
-      );
+      _throwHttp(response, 'Error al obtener estado del día');
+    } on AuthException {
+      rethrow;
     } catch (e) {
-      if (e.toString().contains('SESSION_EXPIRED')) rethrow;
+      if (isSessionExpiredError(e)) rethrow;
       throw Exception('Error al obtener estado del día: $e');
     }
   }
@@ -116,18 +116,11 @@ class MarcacionesService {
         }
         throw Exception('Respuesta inválida del historial');
       }
-      if (response.statusCode == 401) {
-        throw Exception('SESSION_EXPIRED');
-      }
-
-      final body = json.decode(response.body);
-      throw Exception(
-        body is Map<String, dynamic> && body['detail'] != null
-            ? body['detail']
-            : 'Error al obtener historial de marcaciones',
-      );
+      _throwHttp(response, 'Error al obtener historial de marcaciones');
+    } on AuthException {
+      rethrow;
     } catch (e) {
-      if (e.toString().contains('SESSION_EXPIRED')) rethrow;
+      if (isSessionExpiredError(e)) rethrow;
       throw Exception('Error al obtener historial de marcaciones: $e');
     }
   }
@@ -156,18 +149,11 @@ class MarcacionesService {
       if (response.statusCode == 200 || response.statusCode == 201) {
         return;
       }
-      if (response.statusCode == 401) {
-        throw Exception('SESSION_EXPIRED');
-      }
-
-      final body = json.decode(response.body);
-      throw Exception(
-        body is Map<String, dynamic> && body['detail'] != null
-            ? body['detail']
-            : 'Error al registrar marcación',
-      );
+      _throwHttp(response, 'Error al registrar marcación');
+    } on AuthException {
+      rethrow;
     } catch (e) {
-      if (e.toString().contains('SESSION_EXPIRED')) rethrow;
+      if (isSessionExpiredError(e)) rethrow;
       throw Exception('Error al registrar marcación: $e');
     }
   }

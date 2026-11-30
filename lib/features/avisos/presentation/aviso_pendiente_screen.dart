@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/auth/auth_failure.dart';
+import '../../../core/network/uncertain_operation.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_radius.dart';
 import '../../../core/theme/app_spacing.dart';
@@ -7,6 +9,7 @@ import '../../../core/theme/app_typography.dart';
 import '../../../core/widgets/app_button.dart';
 import '../../../core/widgets/app_card.dart';
 import '../../../core/widgets/app_error_banner.dart';
+import '../../../core/widgets/uncertain_result_dialog.dart';
 import '../../../data/models/aviso_pendiente_model.dart';
 import '../../../data/services/avisos_service.dart';
 import '../../documentos/presentation/pdf_viewer_screen.dart';
@@ -117,16 +120,55 @@ class _AvisoPendienteScreenState extends State<AvisoPendienteScreen> {
       Navigator.pop(context, true);
     } catch (e) {
       if (!mounted) return;
+
+      if (isUncertainTransportFailure(e)) {
+        if (mounted) setState(() => _isSaving = false);
+        final confirmed = await _verificarAceptacionIncierta();
+        if (!mounted) return;
+        if (confirmed) {
+          Navigator.pop(context, true);
+          return;
+        }
+        setState(() {
+          _error = uncertainOperationMessage;
+        });
+        return;
+      }
+
       setState(() {
-        _error = e.toString();
+        _error = e is AuthException ? e.userFacingMessage : e.toString();
       });
     } finally {
-      if (mounted) {
+      if (mounted && _isSaving) {
         setState(() {
           _isSaving = false;
         });
       }
     }
+  }
+
+  Future<bool> _verificarAceptacionIncierta() async {
+    try {
+      final resp = await _service.obtenerAvisoPendiente();
+      if (!mounted) return false;
+      // Contrato: pendiente == false ⇒ no hay aviso por aceptar.
+      if (resp.pendiente != true) return true;
+    } catch (_) {}
+
+    if (!mounted) return false;
+    final action = await showUncertainResultDialog(
+      context,
+      secondaryLabel: 'Verificar de nuevo',
+    );
+    if (!mounted) return false;
+    if (action != 'secondary') return false;
+    // Solo GET; no reenvía POST.
+    try {
+      final resp = await _service.obtenerAvisoPendiente();
+      if (!mounted) return false;
+      if (resp.pendiente != true) return true;
+    } catch (_) {}
+    return false;
   }
 
   @override

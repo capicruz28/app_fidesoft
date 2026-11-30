@@ -130,6 +130,37 @@ void main() {
       expect(await TokenStorage.getRefreshToken(), 'old-refresh');
     });
 
+    test('refresh 429 RATE_LIMITED conserva tokens y Retry-After', () async {
+      ApiClient.debugSetHttpClient(
+        MockClient((request) async {
+          if (request.url.path.endsWith('/auth/refresh/')) {
+            return http.Response(
+              '{"detail":"slow"}',
+              429,
+              headers: const {'retry-after': '45'},
+            );
+          }
+          return http.Response('unauthorized', 401);
+        }),
+      );
+
+      await expectLater(
+        ApiClient.get('/resource'),
+        throwsA(
+          isA<AuthException>()
+              .having((e) => e.isRateLimited, 'rateLimited', true)
+              .having((e) => e.isSessionExpired, 'expired', false)
+              .having(
+                (e) => e.retryAfter,
+                'retryAfter',
+                const Duration(seconds: 45),
+              ),
+        ),
+      );
+      expect(await TokenStorage.getAccessToken(), 'old-access');
+      expect(await TokenStorage.getRefreshToken(), 'old-refresh');
+    });
+
     test('refresh socket error conserva tokens', () async {
       ApiClient.debugSetHttpClient(
         MockClient((request) async {

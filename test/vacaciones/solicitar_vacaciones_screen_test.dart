@@ -6,6 +6,8 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:app_fidesoft/core/auth/auth_failure.dart';
+import 'package:app_fidesoft/core/network/uncertain_operation.dart';
 import 'package:app_fidesoft/core/providers/user_provider.dart';
 import 'package:app_fidesoft/core/theme/app_colors.dart';
 import 'package:app_fidesoft/core/theme/app_theme.dart';
@@ -47,6 +49,8 @@ class _FakeService extends VacacionesPermisosService {
     this.saldoDelayed,
     this.solicitarError,
     this.solicitarDelayed,
+    this.misSolicitudes,
+    this.misSolicitudesError,
   });
 
   SaldoVacacionesModel? saldo;
@@ -54,9 +58,12 @@ class _FakeService extends VacacionesPermisosService {
   Completer<SaldoVacacionesModel>? saldoDelayed;
   Object? solicitarError;
   Completer<SolicitudModel>? solicitarDelayed;
+  List<SolicitudModel>? misSolicitudes;
+  Object? misSolicitudesError;
 
   int saldoCount = 0;
   int solicitarCount = 0;
+  int misSolicitudesCount = 0;
   DateTime? lastInicio;
   DateTime? lastFin;
   double? lastDias;
@@ -93,6 +100,16 @@ class _FakeService extends VacacionesPermisosService {
       fin: fechaFin,
       dias: diasSolicitados,
     );
+  }
+
+  @override
+  Future<List<SolicitudModel>> misSolicitudesVacaciones({
+    int page = 1,
+    int limit = 20,
+  }) async {
+    misSolicitudesCount++;
+    if (misSolicitudesError != null) throw misSolicitudesError!;
+    return List<SolicitudModel>.from(misSolicitudes ?? const []);
   }
 }
 
@@ -595,6 +612,182 @@ void main() {
       expect(scaffold.backgroundColor, AppColors.backgroundDark);
       expect(find.byKey(const Key('btn_enviar_vacaciones')), findsOneWidget);
       expect(find.text('Enviar'), findsOneWidget);
+    });
+
+    testWidgets('timeout + match en mis-solicitudes → éxito sin 2º POST',
+        (tester) async {
+      final inicio = DateTime(2026, 12, 1);
+      final fin = DateTime(2026, 12, 2);
+      final service = _FakeService(
+        saldo: _saldo(),
+        solicitarError: AuthException.network(
+          'Tiempo de espera agotado',
+          code: AuthException.timeoutCode,
+        ),
+        misSolicitudes: [
+          _okSolicitud(inicio: inicio, fin: fin, dias: 1),
+        ],
+      );
+      final user = await _user();
+      bool? popped;
+      var step = 0;
+
+      await tester.pumpWidget(
+        ChangeNotifierProvider.value(
+          value: user,
+          child: MaterialApp(
+            theme: AppTheme.light,
+            home: Builder(
+              builder: (context) => ElevatedButton(
+                onPressed: () async {
+                  popped = await Navigator.push<bool>(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => SolicitarVacacionesScreen(
+                        service: service,
+                        pickDateForTest: ({
+                          required initialDate,
+                          required firstDate,
+                          required lastDate,
+                        }) async {
+                          step++;
+                          return step == 1 ? inicio : fin;
+                        },
+                      ),
+                    ),
+                  );
+                },
+                child: const Text('open'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+      await _selectRange(tester);
+      await _tapKey(tester, const Key('btn_enviar_vacaciones'));
+      await tester.pumpAndSettle();
+
+      expect(service.solicitarCount, 1);
+      expect(service.misSolicitudesCount, 1);
+      expect(popped, isTrue);
+      expect(find.textContaining(uncertainOperationMessage), findsNothing);
+    });
+
+    testWidgets('timeout sin match → diálogo; conserva form; sin 2º POST',
+        (tester) async {
+      final inicio = DateTime(2026, 12, 1);
+      final fin = DateTime(2026, 12, 2);
+      final service = _FakeService(
+        saldo: _saldo(),
+        solicitarError: AuthException.network(
+          'Tiempo de espera agotado',
+          code: AuthException.timeoutCode,
+        ),
+        misSolicitudes: const [],
+      );
+      final user = await _user();
+      var step = 0;
+
+      await _pumpScreen(
+        tester,
+        service: service,
+        user: user,
+        pickDate: ({
+          required initialDate,
+          required firstDate,
+          required lastDate,
+        }) async {
+          step++;
+          return step == 1 ? inicio : fin;
+        },
+      );
+      await tester.pumpAndSettle();
+      await _selectRange(tester);
+      await _tapKey(tester, const Key('btn_enviar_vacaciones'));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining(uncertainOperationMessage), findsOneWidget);
+      expect(service.solicitarCount, 1);
+      await tester.tap(find.byKey(const Key('uncertain_primary')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('btn_enviar_vacaciones')), findsOneWidget);
+      expect(find.byKey(const Key('field_fecha_inicio')), findsOneWidget);
+    });
+
+    testWidgets('timeout + coincidencias múltiples → diálogo ambiguo',
+        (tester) async {
+      final inicio = DateTime(2026, 12, 1);
+      final fin = DateTime(2026, 12, 2);
+      final service = _FakeService(
+        saldo: _saldo(),
+        solicitarError: AuthException.network(
+          'down',
+          code: AuthException.timeoutCode,
+        ),
+        misSolicitudes: [
+          _okSolicitud(inicio: inicio, fin: fin, dias: 1),
+          _okSolicitud(inicio: inicio, fin: fin, dias: 1),
+        ],
+      );
+      final user = await _user();
+      var step = 0;
+
+      await _pumpScreen(
+        tester,
+        service: service,
+        user: user,
+        pickDate: ({
+          required initialDate,
+          required firstDate,
+          required lastDate,
+        }) async {
+          step++;
+          return step == 1 ? inicio : fin;
+        },
+      );
+      await tester.pumpAndSettle();
+      await _selectRange(tester);
+      await _tapKey(tester, const Key('btn_enviar_vacaciones'));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining(uncertainOperationMessage), findsOneWidget);
+      expect(service.solicitarCount, 1);
+    });
+
+    testWidgets('timeout + GET verificación falla → diálogo; sin 2º POST',
+        (tester) async {
+      final inicio = DateTime(2026, 12, 1);
+      final fin = DateTime(2026, 12, 2);
+      final service = _FakeService(
+        saldo: _saldo(),
+        solicitarError: AuthException.network('socket'),
+        misSolicitudesError: AuthException.network('socket'),
+      );
+      final user = await _user();
+      var step = 0;
+
+      await _pumpScreen(
+        tester,
+        service: service,
+        user: user,
+        pickDate: ({
+          required initialDate,
+          required firstDate,
+          required lastDate,
+        }) async {
+          step++;
+          return step == 1 ? inicio : fin;
+        },
+      );
+      await tester.pumpAndSettle();
+      await _selectRange(tester);
+      await _tapKey(tester, const Key('btn_enviar_vacaciones'));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining(uncertainOperationMessage), findsOneWidget);
+      expect(service.solicitarCount, 1);
     });
   });
 }

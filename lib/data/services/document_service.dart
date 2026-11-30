@@ -192,7 +192,7 @@ class DocumentService {
         // Otros 404: error real (no asumir vacío).
         throw Exception(detail ?? 'Boleta no encontrada');
       } else if (response.statusCode == 401) {
-        throw Exception('SESSION_EXPIRED');
+        throw AuthException.sessionExpired(statusCode: 401);
       } else if (response.statusCode == 500) {
         throw Exception('Error de procesamiento en el servidor');
       } else {
@@ -283,7 +283,7 @@ class DocumentService {
         }
         throw Exception(errorBody?['detail'] ?? 'Certificado no encontrado');
       } else if (response.statusCode == 401) {
-        throw Exception('SESSION_EXPIRED');
+        throw AuthException.sessionExpired(statusCode: 401);
       } else if (response.statusCode == 500) {
         throw Exception('Error de procesamiento en el servidor');
       } else {
@@ -354,7 +354,7 @@ class DocumentService {
           errorBody?['detail']?.toString() ?? 'Documentos no encontrados',
         );
       } else if (response.statusCode == 401) {
-        throw Exception('SESSION_EXPIRED');
+        throw AuthException.sessionExpired(statusCode: 401);
       } else if (response.statusCode == 500) {
         throw Exception('Error de procesamiento en el servidor');
       } else {
@@ -411,7 +411,7 @@ class DocumentService {
           errorBody?['detail']?.toString() ?? 'Reglamentos no encontrados',
         );
       } else if (response.statusCode == 401) {
-        throw Exception('SESSION_EXPIRED');
+        throw AuthException.sessionExpired(statusCode: 401);
       } else if (response.statusCode == 500) {
         throw Exception('Error de procesamiento en el servidor');
       } else {
@@ -468,7 +468,7 @@ class DocumentService {
           errorBody?['detail']?.toString() ?? 'Avisos no encontrados',
         );
       } else if (response.statusCode == 401) {
-        throw Exception('SESSION_EXPIRED');
+        throw AuthException.sessionExpired(statusCode: 401);
       } else if (response.statusCode == 500) {
         throw Exception('Error de procesamiento en el servidor');
       } else {
