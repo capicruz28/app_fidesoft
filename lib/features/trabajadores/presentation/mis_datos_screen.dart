@@ -178,10 +178,12 @@ class _MisDatosScreenState extends State<MisDatosScreen> {
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(AppSpacing.screenHorizontal),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             AppCard(
+              key: const Key('mis_datos_identificacion'),
               child: Column(
+                crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
                   Container(
                     width: 88,
@@ -199,6 +201,7 @@ class _MisDatosScreenState extends State<MisDatosScreen> {
                   const SizedBox(height: AppSpacing.md),
                   Text(
                     nombreCompleto,
+                    key: const Key('mis_datos_nombre'),
                     style: TextStyle(
                       fontFamily: AppTypography.fontDisplay,
                       fontSize: 20,
@@ -208,10 +211,13 @@ class _MisDatosScreenState extends State<MisDatosScreen> {
                           : AppColors.textPrimaryLight,
                     ),
                     textAlign: TextAlign.center,
+                    maxLines: 3,
+                    overflow: TextOverflow.ellipsis,
                   ),
                   const SizedBox(height: AppSpacing.sm),
                   if (codigo.isNotEmpty)
                     Container(
+                      key: const Key('mis_datos_codigo'),
                       padding: const EdgeInsets.symmetric(
                         horizontal: 12,
                         vertical: 6,
@@ -229,6 +235,7 @@ class _MisDatosScreenState extends State<MisDatosScreen> {
                           color: primaryColor,
                           fontWeight: FontWeight.w600,
                         ),
+                        textAlign: TextAlign.center,
                       ),
                     ),
                 ],
@@ -240,6 +247,7 @@ class _MisDatosScreenState extends State<MisDatosScreen> {
               padding: EdgeInsets.only(bottom: AppSpacing.sm),
             ),
             AppCard(
+              key: const Key('mis_datos_personal'),
               child: Column(
                 children: [
                   _buildInfoRow(
@@ -293,6 +301,7 @@ class _MisDatosScreenState extends State<MisDatosScreen> {
               padding: EdgeInsets.only(bottom: AppSpacing.sm),
             ),
             AppCard(
+              key: const Key('mis_datos_laboral'),
               child: Column(
                 children: [
                   _buildInfoRow(

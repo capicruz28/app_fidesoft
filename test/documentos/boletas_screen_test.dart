@@ -7,6 +7,7 @@ import 'package:app_fidesoft/core/providers/user_provider.dart';
 import 'package:app_fidesoft/core/theme/app_colors.dart';
 import 'package:app_fidesoft/core/theme/app_theme.dart';
 import 'package:app_fidesoft/data/models/user_model.dart';
+import 'package:app_fidesoft/core/widgets/app_button.dart';
 import 'package:app_fidesoft/features/documentos/presentation/boletas_screen.dart';
 import 'package:app_fidesoft/features/documentos/presentation/pdf_viewer_screen.dart';
 
@@ -158,6 +159,27 @@ void main() {
       expect(find.byType(PdfViewerScreen), findsOneWidget);
     });
 
+    testWidgets('empty sin CTA Buscar redundante', (tester) async {
+      final service = FakeDocumentService(boletas: []);
+      await _pump(tester, service: service);
+      await tester.tap(find.byKey(const Key('btn_buscar_documentos')));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('boletas_empty')), findsOneWidget);
+      expect(
+        find.text('No se encontraron boletas para la búsqueda actual.'),
+        findsOneWidget,
+      );
+      expect(find.byKey(const Key('btn_buscar_documentos')), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('boletas_empty')),
+          matching: find.byType(AppButton),
+        ),
+        findsNothing,
+      );
+    });
+
     testWidgets('tema oscuro y 320px', (tester) async {
       final service = FakeDocumentService(boletas: [sampleBoleta()]);
       await _pump(
@@ -169,6 +191,7 @@ void main() {
       await tester.tap(find.byKey(const Key('btn_buscar_documentos')));
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
+      expect(find.byKey(const Key('btn_buscar_documentos')), findsOneWidget);
       expect(find.text('Buscar'), findsOneWidget);
     });
   });

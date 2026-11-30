@@ -309,11 +309,6 @@ class _CertificadosScreenState extends State<CertificadosScreen> {
         message: _selectedYear == null
             ? 'Seleccione un año para buscar.'
             : 'No se encontraron certificados para el año $_selectedYear.',
-        actionLabel:
-            _error.isNotEmpty || _selectedYear == null ? null : 'Buscar',
-        onAction: _error.isNotEmpty || _selectedYear == null || _isLoading
-            ? null
-            : _searchCertificates,
       );
     }
 

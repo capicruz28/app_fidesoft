@@ -307,12 +307,6 @@ class _PayslipsScreenState extends State<PayslipsScreen> {
         message: _selectedYear == null
             ? 'Seleccione un año para buscar.'
             : 'No se encontraron boletas para la búsqueda actual.',
-        actionLabel: _error.isNotEmpty || _selectedYear == null
-            ? null
-            : 'Buscar',
-        onAction: _error.isNotEmpty || _selectedYear == null || _isLoading
-            ? null
-            : _searchPayslips,
       );
     }
 

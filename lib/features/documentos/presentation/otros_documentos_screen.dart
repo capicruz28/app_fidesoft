@@ -322,11 +322,6 @@ class _OtrosDocumentosScreenState extends State<OtrosDocumentosScreen> {
         message: _selectedYear == null
             ? 'Seleccione un año para buscar.'
             : 'No se encontraron documentos.',
-        actionLabel:
-            _error.isNotEmpty || _selectedYear == null ? null : 'Buscar',
-        onAction: _error.isNotEmpty || _selectedYear == null || _isLoading
-            ? null
-            : _searchDocumentos,
       );
     }
 

@@ -344,5 +344,83 @@ void main() {
         AppColors.primary,
       );
     });
+
+    testWidgets('tarjeta identificación mismo ancho que personal y laboral',
+        (tester) async {
+      final auth = _FakeAuthService(perfil: _samplePerfil());
+      final vacaciones = _FakeVacacionesService(
+        response: TrabajadoresResponse(
+          items: [_sampleTrabajador()],
+          total: 1,
+          page: 1,
+          limit: 1,
+          pages: 1,
+        ),
+      );
+
+      await _pumpMisDatos(tester, auth: auth, vacaciones: vacaciones);
+      await tester.pumpAndSettle();
+
+      final idWidth =
+          tester.getSize(find.byKey(const Key('mis_datos_identificacion'))).width;
+      final personalWidth =
+          tester.getSize(find.byKey(const Key('mis_datos_personal'))).width;
+      final laboralWidth =
+          tester.getSize(find.byKey(const Key('mis_datos_laboral'))).width;
+
+      expect(idWidth, personalWidth);
+      expect(idWidth, laboralWidth);
+      expect(find.byKey(const Key('mis_datos_nombre')), findsOneWidget);
+      expect(find.byKey(const Key('mis_datos_codigo')), findsOneWidget);
+    });
+
+    testWidgets('nombre largo sin overflow en 320px y tema oscuro',
+        (tester) async {
+      final longName =
+          'García López De La Torre Y Mendoza, Ana María del Carmen';
+      final auth = _FakeAuthService(perfil: _samplePerfil());
+      final vacaciones = _FakeVacacionesService(
+        response: TrabajadoresResponse(
+          items: [
+            TrabajadorModel(
+              codigoTrabajador: 'PR014793',
+              nombreCompleto: longName,
+              codigoArea: 'A01',
+              codigoSeccion: 'S01',
+              codigoCargo: 'C01',
+              descripcionArea: 'Operaciones',
+              descripcionSeccion: 'Producción',
+              descripcionCargo: 'Analista',
+              dni: '12345678',
+              correo: 'ana@test.com',
+              telefono: '999',
+              fechaNacimiento: DateTime(1990, 5, 15),
+              fechaIngreso: DateTime(2018, 3, 1),
+            ),
+          ],
+          total: 1,
+          page: 1,
+          limit: 1,
+          pages: 1,
+        ),
+      );
+
+      await _pumpMisDatos(
+        tester,
+        auth: auth,
+        vacaciones: vacaciones,
+        mode: ThemeMode.dark,
+        surfaceSize: const Size(320, 700),
+      );
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      final idWidth =
+          tester.getSize(find.byKey(const Key('mis_datos_identificacion'))).width;
+      final personalWidth =
+          tester.getSize(find.byKey(const Key('mis_datos_personal'))).width;
+      expect(idWidth, personalWidth);
+      expect(find.byKey(const Key('mis_datos_nombre')), findsOneWidget);
+    });
   });
 }

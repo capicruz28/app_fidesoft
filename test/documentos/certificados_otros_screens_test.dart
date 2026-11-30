@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:app_fidesoft/core/providers/user_provider.dart';
 import 'package:app_fidesoft/core/theme/app_colors.dart';
 import 'package:app_fidesoft/core/theme/app_theme.dart';
+import 'package:app_fidesoft/core/widgets/app_button.dart';
 import 'package:app_fidesoft/data/models/user_model.dart';
 import 'package:app_fidesoft/features/documentos/presentation/certificados_screen.dart';
 import 'package:app_fidesoft/features/documentos/presentation/otros_documentos_screen.dart';
@@ -82,12 +83,21 @@ void main() {
       expect(find.byType(PdfViewerScreen), findsOneWidget);
     });
 
-    testWidgets('empty', (tester) async {
+    testWidgets('empty sin CTA Buscar redundante', (tester) async {
       final service = FakeDocumentService(certificados: []);
       await _pump(tester, home: CertificadosScreen(service: service));
       await tester.tap(find.byKey(const Key('btn_buscar_documentos')));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('certificados_empty')), findsOneWidget);
+      expect(find.textContaining('No se encontraron certificados'), findsOneWidget);
+      expect(find.byKey(const Key('btn_buscar_documentos')), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('certificados_empty')),
+          matching: find.byType(AppButton),
+        ),
+        findsNothing,
+      );
     });
 
     testWidgets('error', (tester) async {
@@ -140,6 +150,23 @@ void main() {
       expect(find.byType(PdfViewerScreen), findsOneWidget);
     });
 
+    testWidgets('empty sin CTA Buscar redundante', (tester) async {
+      final service = FakeDocumentService(otros: []);
+      await _pump(tester, home: OtrosDocumentosScreen(service: service));
+      await tester.tap(find.byKey(const Key('btn_buscar_documentos')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('otros_empty')), findsOneWidget);
+      expect(find.text('No se encontraron documentos.'), findsOneWidget);
+      expect(find.byKey(const Key('btn_buscar_documentos')), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('otros_empty')),
+          matching: find.byType(AppButton),
+        ),
+        findsNothing,
+      );
+    });
+
     testWidgets('empty error y 320px', (tester) async {
       final service =
           FakeDocumentService(otrosError: Exception('docs fallaron'));
@@ -152,6 +179,7 @@ void main() {
       await tester.tap(find.byKey(const Key('btn_buscar_documentos')));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('otros_error')), findsOneWidget);
+      expect(find.byKey(const Key('btn_buscar_documentos')), findsOneWidget);
     });
   });
 }
