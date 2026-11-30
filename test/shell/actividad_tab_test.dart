@@ -160,6 +160,38 @@ void main() {
       );
       expect(find.byType(AppEmptyState), findsOneWidget);
       expect(find.text('Sin actividad para mostrar'), findsOneWidget);
+      expect(find.byType(AppErrorBanner), findsNothing);
+    });
+
+    testWidgets(
+        'Documentos vacío sin documentosError → empty, sin Reintentar',
+        (tester) async {
+      await _pumpActividad(
+        tester,
+        loader: ({forceRefresh = false}) async =>
+            const ActivityFeedResult(items: []),
+      );
+      await tester.tap(find.text('Documentos'));
+      await tester.pump();
+      expect(find.byType(AppEmptyState), findsOneWidget);
+      expect(find.byType(AppErrorBanner), findsNothing);
+      expect(find.text('Reintentar'), findsNothing);
+    });
+
+    testWidgets('Documentos con error real → alerta y Reintentar',
+        (tester) async {
+      await _pumpActividad(
+        tester,
+        loader: ({forceRefresh = false}) async => const ActivityFeedResult(
+          items: [],
+          documentosError: 'Error al obtener boleta de pago: timeout',
+        ),
+      );
+      await tester.tap(find.text('Documentos'));
+      await tester.pump();
+      expect(find.byType(AppErrorBanner), findsOneWidget);
+      expect(find.text('Reintentar'), findsOneWidget);
+      expect(find.textContaining('boleta'), findsOneWidget);
     });
 
     testWidgets('estado de error total', (tester) async {
