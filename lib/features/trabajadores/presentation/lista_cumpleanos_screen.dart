@@ -1,34 +1,46 @@
 // lib/features/trabajadores/presentation/lista_cumpleanos_screen.dart
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/theme/module_theme.dart';
-import '../../../../core/widgets/app_card.dart';
 import '../../../../core/widgets/app_empty_state.dart';
 import '../../../../core/widgets/app_error_banner.dart';
 import '../../../../core/widgets/app_loading.dart';
 import '../../../../core/widgets/app_text_field.dart';
-import '../../../../data/services/vacaciones_permisos_service.dart';
 import '../../../../data/models/trabajador_model.dart';
+import '../../../../data/services/vacaciones_permisos_service.dart';
 import 'detalle_trabajador_screen.dart';
+import 'trabajador_session.dart';
+import 'widgets/cumpleanero_tile.dart';
 
 class ListaCumpleanosScreen extends StatefulWidget {
-  const ListaCumpleanosScreen({super.key});
+  const ListaCumpleanosScreen({
+    super.key,
+    VacacionesPermisosService? service,
+    Future<void> Function(BuildContext context)? onSessionExpiredForTest,
+  })  : _service = service,
+        _onSessionExpiredForTest = onSessionExpiredForTest;
+
+  final VacacionesPermisosService? _service;
+  final Future<void> Function(BuildContext context)? _onSessionExpiredForTest;
 
   @override
   State<ListaCumpleanosScreen> createState() => _ListaCumpleanosScreenState();
 }
 
 class _ListaCumpleanosScreenState extends State<ListaCumpleanosScreen> {
-  static const Color _moduleColor = ModuleTheme.directorioPrimary;
-  static const Color _moduleSecondary = ModuleTheme.directorioSecondary;
+  static const Color _accent = ModuleTheme.directorioPrimary;
+  static const Color _accentSecondary = ModuleTheme.directorioSecondary;
 
-  final VacacionesPermisosService _service = VacacionesPermisosService();
+  late final VacacionesPermisosService _service =
+      widget._service ?? VacacionesPermisosService();
   final TextEditingController _searchController = TextEditingController();
-  
+
   List<TrabajadorModel> _trabajadoresFiltrados = [];
   bool _isLoading = true;
   String _error = '';
@@ -54,51 +66,46 @@ class _ListaCumpleanosScreenState extends State<ListaCumpleanosScreen> {
   }
 
   void _onSearchChanged() {
+    setState(() {});
     if (_debounce?.isActive ?? false) _debounce!.cancel();
     _debounce = Timer(const Duration(milliseconds: 500), () {
-      // Cuando hay búsqueda, recargar desde el backend con el parámetro de búsqueda
       final query = _searchController.text.trim();
       if (query.isEmpty) {
-        // Si se limpia la búsqueda, volver a cargar sin filtro
         _cargarCumpleanos(page: 1);
       } else {
-        // Detectar si es código o nombre y usar el parámetro correcto
         _cargarCumpleanos(page: 1, search: query);
       }
     });
   }
 
-  // Detectar si el texto parece un código de trabajador (ej: PR014793, TPE00088)
   bool _esCodigoTrabajador(String texto) {
-    // Patrón: 2-3 letras seguidas de números (ej: PR014793, TPE00088)
     final codigoPattern = RegExp(r'^[A-Z]{2,3}\d+$', caseSensitive: false);
     return codigoPattern.hasMatch(texto.trim());
   }
 
-  /// Filtra la lista por texto de búsqueda: nombre, apellido, código, DNI, área, etc.
-  /// Si el usuario escribe varias palabras, todas deben aparecer en el nombre completo.
+  /// Refina resultados del backend (nombre/código) con coincidencias locales
+  /// en DNI, área, sección y cargo de la página actual.
   List<TrabajadorModel> _filtrarPorBusqueda(
     List<TrabajadorModel> lista,
     String query,
   ) {
     if (query.trim().isEmpty) return lista;
     final q = query.trim().toLowerCase();
-    final palabras = q.split(RegExp(r'\s+')).where((s) => s.isNotEmpty).toList();
+    final palabras =
+        q.split(RegExp(r'\s+')).where((s) => s.isNotEmpty).toList();
 
     return lista.where((t) {
-      final nombreCompleto = (t.nombreCompleto).toLowerCase();
-      final codigo = (t.codigoTrabajador).toLowerCase();
-      final dni = (t.dni).toLowerCase();
-      final area = (t.descripcionArea).toLowerCase();
-      final seccion = (t.descripcionSeccion).toLowerCase();
-      final cargo = (t.descripcionCargo).toLowerCase();
+      final nombreCompleto = t.nombreCompleto.toLowerCase();
+      final codigo = t.codigoTrabajador.toLowerCase();
+      final dni = t.dni.toLowerCase();
+      final area = t.descripcionArea.toLowerCase();
+      final seccion = t.descripcionSeccion.toLowerCase();
+      final cargo = t.descripcionCargo.toLowerCase();
 
-      // Si hay varias palabras, todas deben estar en el nombre completo (nombre o apellido)
       if (palabras.length > 1) {
         return palabras.every((palabra) => nombreCompleto.contains(palabra));
       }
 
-      // Una sola palabra: buscar en cualquier campo
       return nombreCompleto.contains(q) ||
           codigo.contains(q) ||
           dni.contains(q) ||
@@ -108,6 +115,14 @@ class _ListaCumpleanosScreenState extends State<ListaCumpleanosScreen> {
     }).toList();
   }
 
+  Future<void> _handleSessionExpired() async {
+    if (widget._onSessionExpiredForTest != null) {
+      await widget._onSessionExpiredForTest!(context);
+      return;
+    }
+    await handleTrabajadorSessionExpired(context);
+  }
+
   Future<void> _cargarCumpleanos({int page = 1, String? search}) async {
     setState(() {
       _isLoading = true;
@@ -115,7 +130,6 @@ class _ListaCumpleanosScreenState extends State<ListaCumpleanosScreen> {
     });
 
     try {
-      // Determinar qué parámetro usar según el tipo de búsqueda (igual que en trabajadores)
       String? codigo;
       String? nombre;
 
@@ -137,14 +151,25 @@ class _ListaCumpleanosScreenState extends State<ListaCumpleanosScreen> {
       final queryActual = _searchController.text.trim();
       final itemsFiltrados = _filtrarPorBusqueda(response.items, queryActual);
 
+      if (!mounted) return;
       setState(() {
         _trabajadoresFiltrados = itemsFiltrados;
         _currentPage = response.page;
         _totalPages = response.pages;
-        _total = response.total;
+        // Con búsqueda activa el contador refleja ítems visibles (filtro local).
+        _total = queryActual.isEmpty ? response.total : itemsFiltrados.length;
         _isLoading = false;
       });
     } catch (e) {
+      if (!mounted) return;
+      if (isTrabajadorSessionExpiredError(e)) {
+        setState(() {
+          _isLoading = false;
+          _error = '';
+        });
+        await _handleSessionExpired();
+        return;
+      }
       setState(() {
         _error = 'Error al cargar cumpleaños: $e';
         _isLoading = false;
@@ -156,7 +181,7 @@ class _ListaCumpleanosScreenState extends State<ListaCumpleanosScreen> {
   Widget build(BuildContext context) {
     final today = DateFormat('dd/MM').format(DateTime.now());
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    
+
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(
@@ -164,24 +189,30 @@ class _ListaCumpleanosScreenState extends State<ListaCumpleanosScreen> {
           'Cumpleaños de Hoy',
           style: TextStyle(
             fontFamily: AppTypography.fontDisplay,
-            fontWeight: FontWeight.w600,
+            fontWeight: FontWeight.w700,
+            color: Colors.white,
           ),
         ),
-        backgroundColor: _moduleColor,
+        backgroundColor: AppColors.primary,
         foregroundColor: Colors.white,
+        iconTheme: const IconThemeData(color: Colors.white),
         elevation: 0,
       ),
       body: Column(
         children: [
           Container(
+            key: const Key('cumpleanos_banner'),
             width: double.infinity,
             padding: const EdgeInsets.all(AppSpacing.md),
             decoration: BoxDecoration(
               gradient: LinearGradient(
                 colors: [
-                  _moduleColor.withValues(alpha: 0.95),
-                  _moduleSecondary.withValues(alpha: 0.9),
+                  AppColors.primary,
+                  _accent.withValues(alpha: 0.95),
+                  _accentSecondary.withValues(alpha: 0.9),
                 ],
+                begin: Alignment.centerLeft,
+                end: Alignment.centerRight,
               ),
             ),
             child: Row(
@@ -221,12 +252,13 @@ class _ListaCumpleanosScreenState extends State<ListaCumpleanosScreen> {
                 ? AppColors.surfaceMutedDark
                 : AppColors.surfaceMutedLight,
             child: AppTextField(
+              key: const Key('cumpleanos_search'),
               controller: _searchController,
-              hint:
-                  'Buscar por nombre, código, DNI, área, sección o cargo...',
+              hint: 'Buscar por nombre o código...',
               prefixIcon: Icons.search,
               suffixIcon: _searchController.text.isNotEmpty
                   ? IconButton(
+                      key: const Key('cumpleanos_search_clear'),
                       icon: const Icon(Icons.clear),
                       onPressed: () {
                         _searchController.clear();
@@ -238,27 +270,29 @@ class _ListaCumpleanosScreenState extends State<ListaCumpleanosScreen> {
           ),
           if (!_isLoading && _error.isEmpty)
             Container(
+              key: const Key('cumpleanos_summary'),
               padding: const EdgeInsets.symmetric(
                 horizontal: AppSpacing.screenHorizontal,
                 vertical: AppSpacing.sm,
               ),
               color: isDark ? AppColors.surfaceDark : AppColors.surfaceLight,
               child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text(
-                    'Total: $_total cumpleañeros',
-                    style: TextStyle(
-                      fontFamily: AppTypography.fontDisplay,
-                      fontWeight: FontWeight.w600,
-                      fontSize: 13,
-                      color: isDark
-                          ? AppColors.textSecondaryDark
-                          : AppColors.textSecondaryLight,
+                  Expanded(
+                    child: Text(
+                      'Total: $_total cumpleañeros',
+                      style: TextStyle(
+                        fontFamily: AppTypography.fontDisplay,
+                        fontWeight: FontWeight.w600,
+                        fontSize: 13,
+                        color: isDark
+                            ? AppColors.textSecondaryDark
+                            : AppColors.textSecondaryLight,
+                      ),
                     ),
                   ),
                   Text(
-                    'Página $_currentPage de $_totalPages',
+                    'Pág. $_currentPage/$_totalPages',
                     style: TextStyle(
                       fontFamily: AppTypography.fontBody,
                       fontWeight: FontWeight.w500,
@@ -273,12 +307,16 @@ class _ListaCumpleanosScreenState extends State<ListaCumpleanosScreen> {
             ),
           Expanded(
             child: _isLoading
-                ? const AppLoading(message: 'Cargando cumpleaños...')
+                ? const AppLoading(
+                    key: Key('cumpleanos_loading'),
+                    message: 'Cargando cumpleaños...',
+                  )
                 : _error.isNotEmpty
                     ? Center(
                         child: Padding(
                           padding: const EdgeInsets.all(AppSpacing.lg),
                           child: AppErrorBanner(
+                            key: const Key('cumpleanos_error'),
                             message: _error,
                             onRetry: () {
                               final query = _searchController.text.trim();
@@ -291,6 +329,7 @@ class _ListaCumpleanosScreenState extends State<ListaCumpleanosScreen> {
                       )
                     : _trabajadoresFiltrados.isEmpty
                         ? AppEmptyState(
+                            key: const Key('cumpleanos_empty'),
                             icon: Icons.cake_outlined,
                             title: 'Sin cumpleaños',
                             message: _searchController.text.isNotEmpty
@@ -298,7 +337,8 @@ class _ListaCumpleanosScreenState extends State<ListaCumpleanosScreen> {
                                 : 'No hay cumpleaños hoy',
                           )
                         : RefreshIndicator(
-                            color: _moduleColor,
+                            key: const Key('cumpleanos_refresh'),
+                            color: _accent,
                             onRefresh: () {
                               final query = _searchController.text.trim();
                               return _cargarCumpleanos(
@@ -310,6 +350,8 @@ class _ListaCumpleanosScreenState extends State<ListaCumpleanosScreen> {
                               children: [
                                 Expanded(
                                   child: ListView.separated(
+                                    physics:
+                                        const AlwaysScrollableScrollPhysics(),
                                     padding: const EdgeInsets.all(
                                       AppSpacing.screenHorizontal,
                                     ),
@@ -319,16 +361,29 @@ class _ListaCumpleanosScreenState extends State<ListaCumpleanosScreen> {
                                     itemBuilder: (context, index) {
                                       final trabajador =
                                           _trabajadoresFiltrados[index];
-                                      return _buildCumpleaneroCard(
-                                        trabajador,
-                                        isDark,
+                                      return CumpleaneroTile(
+                                        key: Key('cumpleanero_item_$index'),
+                                        trabajador: trabajador,
+                                        onTap: () {
+                                          Navigator.push(
+                                            context,
+                                            MaterialPageRoute(
+                                              builder: (context) =>
+                                                  DetalleTrabajadorScreen(
+                                                trabajador: trabajador,
+                                              ),
+                                            ),
+                                          );
+                                        },
                                       );
                                     },
                                   ),
                                 ),
                                 if (_totalPages > 1)
                                   Container(
-                                    padding: const EdgeInsets.all(AppSpacing.sm),
+                                    key: const Key('cumpleanos_pagination'),
+                                    padding:
+                                        const EdgeInsets.all(AppSpacing.sm),
                                     decoration: BoxDecoration(
                                       color: isDark
                                           ? AppColors.surfaceMutedDark
@@ -346,6 +401,9 @@ class _ListaCumpleanosScreenState extends State<ListaCumpleanosScreen> {
                                           MainAxisAlignment.center,
                                       children: [
                                         IconButton(
+                                          key: const Key(
+                                            'cumpleanos_page_prev',
+                                          ),
                                           icon: const Icon(Icons.chevron_left),
                                           onPressed: _currentPage > 1
                                               ? () {
@@ -370,22 +428,23 @@ class _ListaCumpleanosScreenState extends State<ListaCumpleanosScreen> {
                                           ),
                                         ),
                                         IconButton(
+                                          key: const Key(
+                                            'cumpleanos_page_next',
+                                          ),
                                           icon: const Icon(Icons.chevron_right),
-                                          onPressed:
-                                              _currentPage < _totalPages
-                                                  ? () {
-                                                      final query =
-                                                          _searchController
-                                                              .text
-                                                              .trim();
-                                                      _cargarCumpleanos(
-                                                        page: _currentPage + 1,
-                                                        search: query.isEmpty
-                                                            ? null
-                                                            : query,
-                                                      );
-                                                    }
-                                                  : null,
+                                          onPressed: _currentPage < _totalPages
+                                              ? () {
+                                                  final query =
+                                                      _searchController.text
+                                                          .trim();
+                                                  _cargarCumpleanos(
+                                                    page: _currentPage + 1,
+                                                    search: query.isEmpty
+                                                        ? null
+                                                        : query,
+                                                  );
+                                                }
+                                              : null,
                                         ),
                                       ],
                                     ),
@@ -393,105 +452,6 @@ class _ListaCumpleanosScreenState extends State<ListaCumpleanosScreen> {
                               ],
                             ),
                           ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildCumpleaneroCard(TrabajadorModel trabajador, bool isDark) {
-    return AppCard(
-      borderColor: _moduleColor.withValues(alpha: 0.35),
-      onTap: () {
-        Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (context) =>
-                DetalleTrabajadorScreen(trabajador: trabajador),
-          ),
-        );
-      },
-      child: Row(
-        children: [
-          Container(
-            width: 52,
-            height: 52,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              gradient: const LinearGradient(
-                colors: [
-                  _moduleColor,
-                  _moduleSecondary,
-                ],
-              ),
-            ),
-            child: const Icon(
-              Icons.cake_rounded,
-              color: Colors.white,
-              size: 26,
-            ),
-          ),
-          const SizedBox(width: AppSpacing.md),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  trabajador.nombreCompleto,
-                  style: TextStyle(
-                    fontFamily: AppTypography.fontDisplay,
-                    fontWeight: FontWeight.w700,
-                    fontSize: 15,
-                    color: isDark
-                        ? AppColors.textPrimaryDark
-                        : AppColors.textPrimaryLight,
-                  ),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  'Código: ${trabajador.codigoTrabajador}',
-                  style: TextStyle(
-                    fontFamily: AppTypography.fontBody,
-                    color: isDark
-                        ? AppColors.textSecondaryDark
-                        : AppColors.textSecondaryLight,
-                    fontSize: 12,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  trabajador.descripcionArea.trim(),
-                  style: TextStyle(
-                    fontFamily: AppTypography.fontBody,
-                    color: isDark
-                        ? AppColors.textSecondaryDark
-                        : AppColors.textSecondaryLight,
-                    fontSize: 12,
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  trabajador.descripcionSeccion.trim(),
-                  style: TextStyle(
-                    fontFamily: AppTypography.fontBody,
-                    color: isDark
-                        ? AppColors.textDisabledDark
-                        : AppColors.textDisabledLight,
-                    fontSize: 11,
-                  ),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ],
-            ),
-          ),
-          Icon(
-            Icons.chevron_right,
-            color: isDark ? AppColors.secondary : AppColors.neutral,
           ),
         ],
       ),

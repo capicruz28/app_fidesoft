@@ -55,6 +55,7 @@ class TrabajadoresScreen extends StatelessWidget {
           ),
           const SizedBox(height: AppSpacing.md),
           AppSubmoduleTile(
+            key: const Key('hub_tile_trabajadores'),
             title: 'Trabajadores',
             subtitle:
                 'Consulta y gestiona la información de todos los trabajadores.',
@@ -66,6 +67,7 @@ class TrabajadoresScreen extends StatelessWidget {
           ),
           const SizedBox(height: AppSpacing.sm),
           AppSubmoduleTile(
+            key: const Key('hub_tile_cumpleanos'),
             title: 'Cumpleaños',
             subtitle: 'Visualiza los trabajadores que cumplen años hoy.',
             icon: Icons.cake_rounded,
@@ -74,7 +76,7 @@ class TrabajadoresScreen extends StatelessWidget {
               Navigator.pushNamed(context, '/trabajadores/cumpleanos');
             },
           ),
-          const SizedBox(height: AppSpacing.xl),
+          const SizedBox(height: AppSpacing.lg),
           Text(
             'La información proviene del directorio oficial de la empresa.',
             style: TextStyle(

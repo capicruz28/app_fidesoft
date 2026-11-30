@@ -1,34 +1,46 @@
 // lib/features/trabajadores/presentation/lista_trabajadores_screen.dart
 import 'dart:async';
+
 import 'package:flutter/material.dart';
+
 import '../../../../core/theme/app_colors.dart';
-import '../../../../core/theme/app_radius.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/theme/module_theme.dart';
-import '../../../../core/widgets/app_card.dart';
 import '../../../../core/widgets/app_empty_state.dart';
 import '../../../../core/widgets/app_error_banner.dart';
 import '../../../../core/widgets/app_loading.dart';
 import '../../../../core/widgets/app_text_field.dart';
-import '../../../../data/services/vacaciones_permisos_service.dart';
 import '../../../../data/models/trabajador_model.dart';
+import '../../../../data/services/vacaciones_permisos_service.dart';
 import 'detalle_trabajador_screen.dart';
+import 'trabajador_session.dart';
+import 'widgets/trabajador_directory_tile.dart';
 
 class ListaTrabajadoresScreen extends StatefulWidget {
-  const ListaTrabajadoresScreen({super.key});
+  const ListaTrabajadoresScreen({
+    super.key,
+    VacacionesPermisosService? service,
+    Future<void> Function(BuildContext context)? onSessionExpiredForTest,
+  })  : _service = service,
+        _onSessionExpiredForTest = onSessionExpiredForTest;
+
+  final VacacionesPermisosService? _service;
+  final Future<void> Function(BuildContext context)? _onSessionExpiredForTest;
 
   @override
-  State<ListaTrabajadoresScreen> createState() => _ListaTrabajadoresScreenState();
+  State<ListaTrabajadoresScreen> createState() =>
+      _ListaTrabajadoresScreenState();
 }
 
 class _ListaTrabajadoresScreenState extends State<ListaTrabajadoresScreen> {
-  static const Color _moduleColor = ModuleTheme.directorioPrimary;
+  static const Color _accent = ModuleTheme.directorioPrimary;
 
-  final VacacionesPermisosService _service = VacacionesPermisosService();
+  late final VacacionesPermisosService _service =
+      widget._service ?? VacacionesPermisosService();
   final TextEditingController _searchController = TextEditingController();
-  
-  List<TrabajadorModel> _trabajadoresFiltrados = [];
+
+  List<TrabajadorModel> _trabajadores = [];
   bool _isLoading = true;
   String _error = '';
   int _currentPage = 1;
@@ -53,25 +65,29 @@ class _ListaTrabajadoresScreenState extends State<ListaTrabajadoresScreen> {
   }
 
   void _onSearchChanged() {
+    setState(() {});
     if (_debounce?.isActive ?? false) _debounce!.cancel();
     _debounce = Timer(const Duration(milliseconds: 500), () {
-      // Cuando hay búsqueda, recargar desde el backend con el parámetro de búsqueda
       final query = _searchController.text.trim();
       if (query.isEmpty) {
-        // Si se limpia la búsqueda, volver a cargar sin filtro
         _cargarTrabajadores(page: 1);
       } else {
-        // Detectar si es código o nombre y usar el parámetro correcto
         _cargarTrabajadores(page: 1, search: query);
       }
     });
   }
 
-  // Detectar si el texto parece un código de trabajador (ej: PR014793, TPE00088)
   bool _esCodigoTrabajador(String texto) {
-    // Patrón: 2-3 letras seguidas de números (ej: PR014793, TPE00088)
     final codigoPattern = RegExp(r'^[A-Z]{2,3}\d+$', caseSensitive: false);
     return codigoPattern.hasMatch(texto.trim());
+  }
+
+  Future<void> _handleSessionExpired() async {
+    if (widget._onSessionExpiredForTest != null) {
+      await widget._onSessionExpiredForTest!(context);
+      return;
+    }
+    await handleTrabajadorSessionExpired(context);
   }
 
   Future<void> _cargarTrabajadores({int page = 1, String? search}) async {
@@ -81,16 +97,13 @@ class _ListaTrabajadoresScreenState extends State<ListaTrabajadoresScreen> {
     });
 
     try {
-      // Determinar qué parámetro usar según el tipo de búsqueda
       String? codigo;
       String? nombre;
-      
+
       if (search != null && search.isNotEmpty) {
         if (_esCodigoTrabajador(search)) {
-          // Si parece un código, usar parámetro codigo
           codigo = search;
         } else {
-          // Si no, usar parámetro nombre para búsqueda general
           nombre = search;
         }
       }
@@ -101,15 +114,25 @@ class _ListaTrabajadoresScreenState extends State<ListaTrabajadoresScreen> {
         codigo: codigo,
         nombre: nombre,
       );
-      
+
+      if (!mounted) return;
       setState(() {
-        _trabajadoresFiltrados = response.items;
+        _trabajadores = response.items;
         _currentPage = response.page;
         _totalPages = response.pages;
         _total = response.total;
         _isLoading = false;
       });
     } catch (e) {
+      if (!mounted) return;
+      if (isTrabajadorSessionExpiredError(e)) {
+        setState(() {
+          _isLoading = false;
+          _error = '';
+        });
+        await _handleSessionExpired();
+        return;
+      }
       setState(() {
         _error = 'Error al cargar trabajadores: $e';
         _isLoading = false;
@@ -128,11 +151,13 @@ class _ListaTrabajadoresScreenState extends State<ListaTrabajadoresScreen> {
           'Lista de Trabajadores',
           style: TextStyle(
             fontFamily: AppTypography.fontDisplay,
-            fontWeight: FontWeight.w600,
+            fontWeight: FontWeight.w700,
+            color: Colors.white,
           ),
         ),
-        backgroundColor: _moduleColor,
+        backgroundColor: AppColors.primary,
         foregroundColor: Colors.white,
+        iconTheme: const IconThemeData(color: Colors.white),
         elevation: 0,
       ),
       body: Column(
@@ -143,12 +168,13 @@ class _ListaTrabajadoresScreenState extends State<ListaTrabajadoresScreen> {
                 ? AppColors.surfaceMutedDark
                 : AppColors.surfaceMutedLight,
             child: AppTextField(
+              key: const Key('trabajadores_search'),
               controller: _searchController,
-              hint:
-                  'Buscar por nombre, código, DNI, área, sección o cargo...',
+              hint: 'Buscar por nombre o código...',
               prefixIcon: Icons.search,
               suffixIcon: _searchController.text.isNotEmpty
                   ? IconButton(
+                      key: const Key('trabajadores_search_clear'),
                       icon: const Icon(Icons.clear),
                       onPressed: () {
                         _searchController.clear();
@@ -160,27 +186,29 @@ class _ListaTrabajadoresScreenState extends State<ListaTrabajadoresScreen> {
           ),
           if (!_isLoading && _error.isEmpty)
             Container(
+              key: const Key('trabajadores_summary'),
               padding: const EdgeInsets.symmetric(
                 horizontal: AppSpacing.screenHorizontal,
                 vertical: AppSpacing.sm,
               ),
               color: isDark ? AppColors.surfaceDark : AppColors.surfaceLight,
               child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text(
-                    'Total: $_total trabajadores',
-                    style: TextStyle(
-                      fontFamily: AppTypography.fontDisplay,
-                      fontWeight: FontWeight.w600,
-                      fontSize: 13,
-                      color: isDark
-                          ? AppColors.textSecondaryDark
-                          : AppColors.textSecondaryLight,
+                  Expanded(
+                    child: Text(
+                      'Total: $_total trabajadores',
+                      style: TextStyle(
+                        fontFamily: AppTypography.fontDisplay,
+                        fontWeight: FontWeight.w600,
+                        fontSize: 13,
+                        color: isDark
+                            ? AppColors.textSecondaryDark
+                            : AppColors.textSecondaryLight,
+                      ),
                     ),
                   ),
                   Text(
-                    'Página $_currentPage de $_totalPages',
+                    'Pág. $_currentPage/$_totalPages',
                     style: TextStyle(
                       fontFamily: AppTypography.fontBody,
                       fontWeight: FontWeight.w500,
@@ -195,12 +223,16 @@ class _ListaTrabajadoresScreenState extends State<ListaTrabajadoresScreen> {
             ),
           Expanded(
             child: _isLoading
-                ? const AppLoading(message: 'Cargando trabajadores...')
+                ? const AppLoading(
+                    key: Key('trabajadores_loading'),
+                    message: 'Cargando trabajadores...',
+                  )
                 : _error.isNotEmpty
                     ? Center(
                         child: Padding(
                           padding: const EdgeInsets.all(AppSpacing.lg),
                           child: AppErrorBanner(
+                            key: const Key('trabajadores_error'),
                             message: _error,
                             onRetry: () {
                               final query = _searchController.text.trim();
@@ -211,8 +243,9 @@ class _ListaTrabajadoresScreenState extends State<ListaTrabajadoresScreen> {
                           ),
                         ),
                       )
-                    : _trabajadoresFiltrados.isEmpty
+                    : _trabajadores.isEmpty
                         ? AppEmptyState(
+                            key: const Key('trabajadores_empty'),
                             icon: Icons.people_outline,
                             title: 'Sin resultados',
                             message: _searchController.text.isNotEmpty
@@ -220,7 +253,8 @@ class _ListaTrabajadoresScreenState extends State<ListaTrabajadoresScreen> {
                                 : 'No hay trabajadores',
                           )
                         : RefreshIndicator(
-                            color: _moduleColor,
+                            key: const Key('trabajadores_refresh'),
+                            color: _accent,
                             onRefresh: () {
                               final query = _searchController.text.trim();
                               return _cargarTrabajadores(
@@ -232,25 +266,39 @@ class _ListaTrabajadoresScreenState extends State<ListaTrabajadoresScreen> {
                               children: [
                                 Expanded(
                                   child: ListView.separated(
+                                    physics:
+                                        const AlwaysScrollableScrollPhysics(),
                                     padding: const EdgeInsets.all(
                                       AppSpacing.screenHorizontal,
                                     ),
-                                    itemCount: _trabajadoresFiltrados.length,
+                                    itemCount: _trabajadores.length,
                                     separatorBuilder: (_, __) =>
                                         const SizedBox(height: AppSpacing.sm),
                                     itemBuilder: (context, index) {
-                                      final trabajador =
-                                          _trabajadoresFiltrados[index];
-                                      return _buildTrabajadorCard(
-                                        trabajador,
-                                        isDark,
+                                      final trabajador = _trabajadores[index];
+                                      return TrabajadorDirectoryTile(
+                                        key: Key('trabajador_item_$index'),
+                                        trabajador: trabajador,
+                                        onTap: () {
+                                          Navigator.push(
+                                            context,
+                                            MaterialPageRoute(
+                                              builder: (context) =>
+                                                  DetalleTrabajadorScreen(
+                                                trabajador: trabajador,
+                                              ),
+                                            ),
+                                          );
+                                        },
                                       );
                                     },
                                   ),
                                 ),
                                 if (_totalPages > 1)
                                   Container(
-                                    padding: const EdgeInsets.all(AppSpacing.sm),
+                                    key: const Key('trabajadores_pagination'),
+                                    padding:
+                                        const EdgeInsets.all(AppSpacing.sm),
                                     decoration: BoxDecoration(
                                       color: isDark
                                           ? AppColors.surfaceMutedDark
@@ -268,6 +316,9 @@ class _ListaTrabajadoresScreenState extends State<ListaTrabajadoresScreen> {
                                           MainAxisAlignment.center,
                                       children: [
                                         IconButton(
+                                          key: const Key(
+                                            'trabajadores_page_prev',
+                                          ),
                                           icon: const Icon(Icons.chevron_left),
                                           onPressed: _currentPage > 1
                                               ? () {
@@ -292,22 +343,23 @@ class _ListaTrabajadoresScreenState extends State<ListaTrabajadoresScreen> {
                                           ),
                                         ),
                                         IconButton(
+                                          key: const Key(
+                                            'trabajadores_page_next',
+                                          ),
                                           icon: const Icon(Icons.chevron_right),
-                                          onPressed:
-                                              _currentPage < _totalPages
-                                                  ? () {
-                                                      final query =
-                                                          _searchController
-                                                              .text
-                                                              .trim();
-                                                      _cargarTrabajadores(
-                                                        page: _currentPage + 1,
-                                                        search: query.isEmpty
-                                                            ? null
-                                                            : query,
-                                                      );
-                                                    }
-                                                  : null,
+                                          onPressed: _currentPage < _totalPages
+                                              ? () {
+                                                  final query =
+                                                      _searchController.text
+                                                          .trim();
+                                                  _cargarTrabajadores(
+                                                    page: _currentPage + 1,
+                                                    search: query.isEmpty
+                                                        ? null
+                                                        : query,
+                                                  );
+                                                }
+                                              : null,
                                         ),
                                       ],
                                     ),
@@ -318,119 +370,6 @@ class _ListaTrabajadoresScreenState extends State<ListaTrabajadoresScreen> {
           ),
         ],
       ),
-    );
-  }
-
-  Widget _buildTrabajadorCard(TrabajadorModel trabajador, bool isDark) {
-    return AppCard(
-      onTap: () {
-        Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (context) =>
-                DetalleTrabajadorScreen(trabajador: trabajador),
-          ),
-        );
-      },
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(
-                  color: _moduleColor.withValues(alpha: isDark ? 0.22 : 0.15),
-                  borderRadius: AppRadius.mdAll,
-                ),
-                child: const Icon(Icons.person, color: _moduleColor),
-              ),
-              const SizedBox(width: AppSpacing.md),
-              Expanded(
-                child: Text(
-                  trabajador.nombreCompleto,
-                  style: TextStyle(
-                    fontFamily: AppTypography.fontDisplay,
-                    fontWeight: FontWeight.w700,
-                    fontSize: 15,
-                    color: isDark
-                        ? AppColors.textPrimaryDark
-                        : AppColors.textPrimaryLight,
-                  ),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-              Icon(
-                Icons.chevron_right,
-                color: isDark ? AppColors.secondary : AppColors.neutral,
-              ),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          _metaRow(
-            Icons.badge_outlined,
-            'DNI: ${trabajador.dni}',
-            isDark,
-          ),
-          const SizedBox(height: 4),
-          _metaRow(
-            Icons.contact_phone_outlined,
-            'Tel: ${((trabajador.telefono ?? '').trim().isEmpty ? '-' : (trabajador.telefono ?? '').trim())}'
-            '${((trabajador.correo ?? '').trim().isNotEmpty ? ' · ${(trabajador.correo ?? '').trim()}' : '')}',
-            isDark,
-            maxLines: 2,
-          ),
-          const SizedBox(height: 8),
-          _metaRow(
-            Icons.business_outlined,
-            trabajador.descripcionArea.trim(),
-            isDark,
-          ),
-          const SizedBox(height: 4),
-          _metaRow(
-            Icons.work_outline,
-            '${trabajador.descripcionSeccion.trim()} - ${trabajador.descripcionCargo.trim()}',
-            isDark,
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _metaRow(
-    IconData icon,
-    String text,
-    bool isDark, {
-    int maxLines = 1,
-  }) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Icon(
-          icon,
-          size: 16,
-          color: isDark
-              ? AppColors.textSecondaryDark
-              : AppColors.textSecondaryLight,
-        ),
-        const SizedBox(width: 8),
-        Expanded(
-          child: Text(
-            text,
-            style: TextStyle(
-              fontFamily: AppTypography.fontBody,
-              fontSize: 12,
-              color: isDark
-                  ? AppColors.textSecondaryDark
-                  : AppColors.textSecondaryLight,
-            ),
-            maxLines: maxLines,
-            overflow: TextOverflow.ellipsis,
-          ),
-        ),
-      ],
     );
   }
 }
